@@ -149,8 +149,27 @@ allowed-tools:
 - 背景：多张图轮播（静态版，IMG_SEC≈22 秒/张）或镜头池慢切（混剪版，每镜头 3-5 秒缓慢推进）。
 - 字体：`/Applications/VideoFusion-macOS.app/Contents/Resources/Font/SystemFont/zh-hans.ttf`。
 - BGM：`十分钟读完一本书/assets/bgm/sakartvelo-daydreamer-piano-music-358052.mp3`（volume 0.06-0.08）。
-- 参考脚本：`scripts/render_horizontal.py`（动画原片慢切）、`scripts/render_static.py`（静态图轮播）。
+- 参考脚本：`scripts/render_horizontal.py`（动画原片慢切）、`scripts/render_static.py`（静态图轮播）、`scripts/render_gallery.py`（**图集版：国风 AI 插画 + Ken Burns 运镜 + 交叉淡入淡出 + 弹窗注释**）。
 - 渲染耗时：21 分钟成片约 2 万帧，PIL 逐帧需数分钟，用 `run_in_background` + TaskOutput 等。
+
+### 5.1 图集版（无版权风险的纯 AI 插画路线）
+
+找不到合适影视素材、或要规避版权/下架风险时用这条线，一张不剪原片也能出片。
+
+- 画面：**8–10 张同一画风插画**（国风水墨/工笔），单图 ≥2304×1296 才撑得住推拉；
+  画风一致性优先于数量——prompt 里必须整段复用同一份"统一画风"描述，并禁止文字/水印/现代物件。
+- 运镜：每镜 6–8s，缓慢 zoom 1.00→1.07 或 ±2% 平移，**用 PIL `Image.AFFINE` 亚像素裁切**
+  （`crop` 取整会肉眼可见一帧一跳）；一张图一个镜头，不要叠花哨特效。
+- 转场：**交叉淡入淡出 0.6–0.8s，全程禁止硬切**；`Image.blend` 在重叠区按进度混两帧。
+- 字幕：白字黑描边居中偏下；超过 13 字自动折两行并降字号，别让长句压到画面主体。
+- 弹窗注释：关键节点 2–3 处，深色圆角卡 + 金色竖条 + 小标题/正文，锚定命中关键词的那句字幕，
+  淡入上滑 0.3s，停留 3–4s。
+- 音效：场景切换可加极轻氛围层（风/钟/顿点），全部程序化生成（numpy 写 wav），
+  免素材版权问题；音量压在 `volume 0.05` 一档，只当气口，不要抢口播。
+- BGM 底噪 `volume 0.10`（≈-20dB），结尾 1.6s 淡出；`amix normalize=0` + `alimiter=limit=0.95` 防削波。
+- 参数：`XF/LEAD/TAIL`、弹窗关键词、运镜池都写在 `render_gallery.py` 顶部 CONFIG，
+  换片只改 CONFIG + 换图，不动渲染逻辑。
+- 产出的插画顺手归档到 `书籍/<书名>/assets/gallery/`，作为后续同类题材的素材库种子（先查后建，省额度）。
 
 ## 六、目录约定
 
