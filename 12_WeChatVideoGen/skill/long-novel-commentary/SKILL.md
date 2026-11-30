@@ -171,6 +171,33 @@ allowed-tools:
   换片只改 CONFIG + 换图，不动渲染逻辑。
 - 产出的插画顺手归档到 `书籍/<书名>/assets/gallery/`，作为后续同类题材的素材库种子（先查后建，省额度）。
 
+#### 长片（20 分钟以上）性能优化路线
+
+`render_gallery.py` 是单进程逐帧 PIL，跑 1000s 以上的长片会拖到十几分钟。长片改走
+**时间轴 + 分段并行**三段式（`timeline_gallery.py` → `render_gallery_segmented.py` → `assemble_gallery.py`）：
+
+1. **先建时间轴**（`timeline_gallery.py`）：稿子按句切分，按字数×语速累加出每句起止，
+   再把句子分组成镜头（一图一镜），输出 `timeline.json`（sentences / shots / popups / total / xf）。
+   校验项：镜头数 = 图数、最短 ≥12s、最长 ≤45s、平均 ≈25s，弹窗 6–8 处。
+2. **分段并行渲染**（`render_gallery_segmented.py`）：每镜独立编码一个 mp4，8 进程并行。
+   三个关键提速点，效果远超换库：
+   - Ken Burns 用 `img.resize((W,H), box=(x0,y0,x1,y1))` **一次完成裁切+缩放**（亚像素、平滑），
+     不要用 `Image.transform(AFFINE)` 全图重采样；
+   - 暗角预计算成 uint16 乘数图，`arr*mask>>8` 一次乘，别每帧建渐变；
+   - 字幕/页眉/页脚/弹窗先渲到小 RGBA 条带，再 `paste` 到帧上，避免全帧 alpha 合成。
+   实测 51 镜 / 30777 帧 / 1231s 成片：**436s** 出全部分段（M 系列 8 核），单进程 PIL 需 3 倍以上。
+3. **拼接混音**（`assemble_gallery.py`）：段列表 + concat `-c copy`（转场已烘进各段，无需再处理）→
+   mux 配音/BGM。音频链**必须先 `aformat=channel_layouts=stereo:sample_rates=48000` 再 `loudnorm`**，
+   否则 loudnorm 内部升采样会把 aac 输出成 96kHz 单声道。
+
+出片体积控制：分段编码用 `-preset medium -crf 23` 只是中间产物；全片拼完再统一压一次
+`-preset slow -crf 26 -tune stillimage`（静帧类素材的专用 tune），
+实测 20.5 分钟 1080p 从 537MB → 328MB，画面无可察损失。
+
+自检节奏：先 `render_gallery_segmented.py one` 渲单段测速并抽帧看字幕/页眉，
+再渲**前 5 镜拼 2 分钟预览**（含至少一处转场、一处弹窗），确认后 `full` 全量。
+
+
 ## 六、目录约定
 
 以《凡人修仙传》为例（article root = WeChatArticle `长篇小说/`）：
@@ -185,6 +212,10 @@ allowed-tools:
     ├── 解说稿.md                  # 第 1-10 章合成稿（约 5000 字）
     ├── 解说.mp3                   # 完整配音（21 分钟）
     └── 解说视频.mp4               # 横屏成片
+└── 分节解说/第11-20节/            # 图集版（§5.1）：5500-6000 字 / 20.5 分钟 / 44 张插画 / 8 处弹窗
+    ├── 解说稿.md
+    ├── 解说.mp3
+    └── 解说视频.mp4
 ```
 
 ## 七、工作流（标准顺序）
