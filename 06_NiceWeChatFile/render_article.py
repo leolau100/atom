@@ -45,6 +45,23 @@ def _restyle_decl(el):
     el["style"] = s
 
 
+def unwrap_link_spans(html):
+    """解开 <a> 内由中英混排渲染产生的 <span>，只保留纯文字。
+
+    微信公众号编辑器会把 <a> 内带独立样式的 <span>（如英文单词被单独包一层
+    color:#222222）识别成特殊内容，在文字前插入 📄 文档小图标（2026-12-05 踩坑）。
+    解包后文字继承 <a> 自身的青绿色，链接与文字都正常。
+    """
+    try:
+        soup = BeautifulSoup(html, "lxml")
+    except Exception:
+        soup = BeautifulSoup(html, "html.parser")
+    for a in soup.find_all("a", href=True):
+        for sp in a.find_all("span"):
+            sp.unwrap()  # 去掉 span 标签，保留其文字节点
+    return str(soup)
+
+
 def style_declaration(html):
     """文末声明节正文 + 末尾 url 链接 → 15px / #888888。
 
@@ -136,6 +153,7 @@ def main():
 
     h = open(f"{NA}/wf.html", encoding="utf-8").read()
     h = style_declaration(h)  # 文末声明节 + url → 15px / #888888
+    h = unwrap_link_spans(h)  # 链接内英文 span 解包，避免微信加文档图标
     open(f"{NA}/wf.html", "w", encoding="utf-8").write(h)
     n_img = len(re.findall(r"<img", h))
     n_webp = len(re.findall(r"data:image/webp", h))
