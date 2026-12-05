@@ -89,7 +89,12 @@ def style_declaration(html):
                 for el in [node] + node.find_all(True):
                     _restyle_decl(el)
             node = node.next_sibling
-    links = soup.find_all("a", href=re.compile(r"^https?://"))
+    # 文末「项目地址」链接 → 灰字。
+    # 注意：必须跳过公众号文章链接（mp.weixin.qq.com），否则推荐阅读/对比内联里
+    # 最后一条会被误当成"文档最后一个链接"改成灰色，和其他推荐条目样式不一致
+    # （2026-12-05 踩坑）。
+    links = [a for a in soup.find_all("a", href=re.compile(r"^https?://"))
+             if "mp.weixin.qq.com" not in (a.get("href") or "")]
     if links:
         p = links[-1].find_parent("p")
         if p is not None:
