@@ -295,7 +295,23 @@ def main():
                 if mime.lower() != "webp":
                     return m.group(0)
                 try:
-                    im = Image.open(io.BytesIO(base64.b64decode(b64))).convert("RGBA")
+                    raw = base64.b64decode(b64)
+                    im = Image.open(io.BytesIO(raw))
+                    # 动图（animated webp）保持动效：微信粘贴通道对 gif 原生支持，
+                    # 转 PNG 会只取第一帧导致动图变静态（2026-12-07 修正）。
+                    if getattr(im, "n_frames", 1) > 1:
+                        frames = []
+                        for i in range(im.n_frames):
+                            im.seek(i)
+                            frames.append(im.convert("P", palette=Image.Quantize.FASTOCTREE).copy())
+                        dur = im.info.get("duration") or 80
+                        buf = io.BytesIO()
+                        frames[0].save(buf, format="GIF", save_all=True,
+                                       append_images=frames[1:], duration=dur,
+                                       loop=0, optimize=True)
+                        nb = base64.b64encode(buf.getvalue()).decode()
+                        return f"data:image/gif;base64,{nb}"
+                    im = im.convert("RGBA")
                     buf = io.BytesIO(); im.save(buf, "PNG")
                     nb = base64.b64encode(buf.getvalue()).decode()
                     return f"data:image/png;base64,{nb}"
