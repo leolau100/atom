@@ -78,6 +78,7 @@ description: "每天一本书 / 十分钟读完一本书" 视频生产流水线�
   2. `assets/书名_bg.png`（或 `_bg.jpg`）——这是历史批量生成好的 1536×1024 背景图（约 294 张），有的话复制到书籍目录并命名为 `Photorealistic_书名.png` 复用，**不要重新生图**。`render_video_full.py` 已内置此查找逻辑（复制动作自动完成）。
   3. 以上都没有，才按下面的 prompt 用 ImageGen 生成，去标识后放 md 同目录。
   - 目的：省 ImageGen 额度/积分，避免同一本书反复生图。复用前顺手确认图片无 AI 水印、尺寸 1536×1024；assets 里的图是早期明亮高饱和风格，与「电影质感暗调」定稿略有出入，但用户明确「有的话直接用」，不必因此重生成。
+
 - 一张图即可（视频画面用），**不二次生图**。
 - 风格 = **电影质感写实摄影（cinematic film still）**——2026-11-21 用户定稿。参考样张：`2026-11/20261121_苔丝/cinematic_test/Cinematic_film_still_from_a_li_*.png`（暖调逆光版）。
   - 关键要素：电影剧照质感 / 自然光低角度逆光或单窗硬光 / 浅景深散景 / 35mm 胶片颗粒 / 弱饱和但有明显色温倾向 / 深而柔的暗部 / 高动态范围。
@@ -110,7 +111,7 @@ python3 "$SK" covers -s "<书名>"
   - 竖版 `<书名>_竖屏封面.png`(1080×1920)
   - 横版 `<书名>_B站封面.png`(2176×1024)
   - 两个脚本同时各写一份旧命名兼容副本（`<书名>_封面.png` / `<书名>.png`），避免旧脚本/已发布书引用断链。
-- **标题宽度自适应（2026-12-02 用户明确）**：若标题（含书名号）实际渲染宽度超过封面宽度的 **70%**，必须自动缩小字号直到不超限（下限 32px）。两个封面脚本（`scripts/手机封片图片.py`、`scripts/横版电脑封面.py`）已内置 `_fit_title_size()` 自动测量+迭代缩放；竖版 1080px 阈值 756px、横版 2176px 阈值 1523px。**以后生成新封面一律走脚本，不要手写死字号叠字**。
+  - **标题宽度自适应（2026-12-02 用户明确）**：若标题（含书名号）实际渲染宽度超过封面宽度的 **70%**，自动缩小字号直到不超限（下限 32px）。两个封面脚本（`scripts/手机封片图片.py`、`scripts/横版电脑封面.py`）已内置 `_fit_title_size()` 自动测量+迭代缩放；竖版 1080px 阈值 756px、横版 2176px 阈值 1523px。以后生成新封面一律走脚本，不要手写死字号叠字。
 - **底图固定是 `scripts/生成横版图片_原.png`（打坐水彩模板），与书籍配图无关，叠书名即成封面——这是用户要的效果，不是 bug**。绝不要把每本书的写实摄影配图当封面底图。
 - **B 站投稿封面只认 `<书名>_B站封面.png`**（生成品牌封面：打坐水彩 + 书名 + 署名「燕麦粥·读书」+ 主播「将军」），**严禁使用剪映导出/草稿封面（视频帧）当 B 站封面**（2026-11-20 用户纠正）。`bili_publish_one.py` 已按此实现，上传后双比例提示选「确认同步」让 4:3 与 16:9 都用品牌封面。
 - ⚠️ **B 站封面上传三道闸（2026-11-22 封面事故，缺一必错）**：
@@ -145,10 +146,14 @@ jy_draft.py reopen                                 # 重开剪映并置顶
   - `--per-turn` 档位：`5` 很快 / `10` 快（默认，2026-11-18 用户选定）/ `15` 很醒目 / `30` 均衡 / `60` 接近原始观感 / `0` 只修时长不同步不改转速。**脚本幂等**——重跑是按片长与每圈秒数重算总转角，不会角度叠加，可随时改档位重来。
   - 本脚本会改剪映草稿 JSON，**运行前必须先 `open_draft.py --quit-only` 完全退出剪映**，且一次只改一本书。
 - 剪映**没有命令行导出**，成片只能 GUI 导出（`scripts/handoff_tools/jy_gui/export_one_book.py`）；导出前确认剪映窗口未被遮挡、无隐私屏拦截。
+- ⚠️ **视频流水线按运行平台各用各的脚本（2026-11-25 用户明确：Windows 用 Windows 的，Mac 用 Mac 的，不要混用）**：
+  - **Mac**：`scripts/handoff_tools/render_video_full.py`（仓库正本，路径为 `/Users/liulei/Product/WeChatArticle/...`）；TTS 走 `make_jy_draft.py` + `export_jy_assets.py`；Chrome 启动走 `ensure_publish_browser.sh`。
+  - **Windows**：渲染用本机 `C:/Users/Administrator/WorkBuddy/2026-11-22-20-46-43/tmp/render_win.py`（不是仓库脚本——仓库脚本里的 Mac 路径在 Windows 跑不通）；TTS 走同目录 `win_pipeline.py`（md→切句→SAMI→wav/srt，绕开剪映草稿）；配图走 `make_cover_win.py`；字体用 `C:/Windows/Fonts/msyhbd.ttc`（微软雅黑粗体，Windows 无思源黑体 CN）。
+  - **两平台渲染参数必须一致**：**BGM 固定最早引入的 `sakartvelo-daydreamer-piano-music-358052.mp3 @0.30`（2026-12-08 用户明确这就是"最早的背景音乐"，锁定不再更换；另一首 sacredplaysecretplace.weba 是 11-24 才引入，弃用）**、字幕 `x=1152`、开头静音缓冲 `LEAD=1.5`（旁白 adelay 1500、字幕整体后移 1.5s、DUR 加 1.5s）。改任一参数时两个脚本都要同步。
 - **纯代码渲染备选方案**（不依赖剪映，PIL 逐帧 + ffmpeg 合成）：`scripts/handoff_tools/render_video_code_only.py`。适合剪映 GUI 自动化受阻时使用。**字体必须对齐剪映成片**（2026-11-21 从草稿《情人》实测并校准）：
   - 字体 = **思源黑体 CN Medium**（剪映内置 `/Applications/VideoFusion-macOS.app/Contents/Resources/Font/SystemFont/zh-hans.ttf`，即 Source Han Sans CN Medium），**不要用**冬青黑体 `Hiragino Sans GB.ttc`（粗细/字形不符）。
   - **标题** = 黑字 + 白描边（`fill=(0,0,0)`, `stroke_fill=(255,255,255)`），字号 56 + 描边 **5px** → 白边外框高约 61px（剪映实测 62px）；居中，约 y=290 起。
-  - **字幕** = 白字 + 黑描边（`fill=(255,255,255)`, `stroke_fill=(0,0,0)`），字号 **34** + 描边 3px → 白字核心高约 31px；框内右侧区 x≈1160 居中，避开黑胶，每行约 26 字。
+  - **字幕** = 白字 + 黑描边（`fill=(255,255,255)`, `stroke_fill=(0,0,0)`），字号 **34** + 描边 3px → 白字核心高约 31px；框内右侧区 x≈1152 居中（2026-11-24 用户要求从 1160 左移 20px、右移 10px、再右移 2px = 1152），避开黑胶，每行约 26 字。
   - 注意标题与字幕**颜色相反**（剪映草稿里标题 fill 黑/stroke 白，字幕 fill 白/stroke 黑），勿套同一套配色。
   - **播放器 UI 定稿样式（v6，2026-11-21 用户拍板，以《恋爱的犀牛》为基准）**：
     - 中间矩形框 = 纯黑半透明 `fill=(0,0,0,85)`，**无白色描边**（去掉 outline）。
@@ -157,7 +162,7 @@ jy_draft.py reopen                                 # 重开剪映并置顶
     - **柱状均衡器**：39 根细柱（宽 5、间距 12、高 6~30），放在进度条正上方，**整组中心对齐"播放器组件包围盒中心"**（COMP_CX = 圆圈播放左边缘与时间文字右边缘的中点，约 x=1150；不是只对齐进度条中心 1036）。跳动用**确定性伪随机** `eq_rand(k,s)=frac(sin(k*127.1+s*311.7)*43758.5453)`：每根柱子独立随机频率（慢波 1.8~5Hz + 快波 5~9Hz）与相位，双波叠加 → 看似杂乱随机、实则平滑可复现。
     - **保留黑胶左上角的折线唱针臂**（用户看过 S 型/直臂/短臂/无唱针等样式后仍选保留原折线臂）。
     - 参数化全片脚本 `render_video_full.py` 必须同步这套样式后再渲染，否则成片与定稿不符。
-  - ⚠️ **BGM 必混（2026-11-22 事故）**：纯代码成片**必须**带背景音乐，不能只有旁白。**BGM 固定用最早引入的那首 `assets/bgm/sakartvelo-daydreamer-piano-music-358052.mp3`（2026-12-08 用户明确：这就是"最早的背景音乐"，锁定不再更换；另一首 `sacredplaysecretplace.weba` 是 11-24 才引入，弃用）**，音量 `BGM_VOL=0.30`（剪映原值 0.3215），旁白保持 1.0 不变，用 `-stream_loop -1` 循环补齐任意时长。ffmpeg 输入顺序：rawvideo 管道 → `-i AUD` → `-stream_loop -1 -i BGM`；滤镜 `[1:a]aresample=48000[a1];[2:a]aresample=48000,volume=0.30[a2];[a1][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]`。11-22 早上 14 本全无 BGM，根因就是当时脚本只接了旁白一路输入；**发布前必须抽查成片音轨确认 BGM 存在**。
+  - ⚠️ **BGM 必混（2026-11-22 事故；2026-12-08 用户锁定最早那首）**：纯代码成片**必须**带背景音乐，不能只有旁白。**BGM 固定最早引入的 `assets/bgm/sakartvelo-daydreamer-piano-music-358052.mp3`，音量 `BGM_VOL=0.30`（剪映原值 0.3215；11-22 定 30% → 11-23 曾改 sacredplaysecretplace/0.10 → 12-03 改回 → 12-08 用户明确"就用最早那首 sakartvelo，锁定不再更换"，sacredplaysecretplace 弃用），旁白保持 1.0 不变**；用 `-stream_loop -1` 循环补齐任意时长。ffmpeg 输入顺序：rawvideo 管道 → `-i AUD` → `-stream_loop -1 -i BGM`；滤镜 `[1:a]aresample=48000[a1];[2:a]aresample=48000,volume=0.30[a2];[a1][a2]amix=inputs=2:duration=first:dropout_transition=0[aout]`。11-22 早上 14 本全无 BGM，根因就是当时脚本只接了旁白一路输入；**发布前必须抽查成片音轨确认 BGM 存在**。
     - **开头静音缓冲（2026-11-24 用户明确）**：旁白**不要从 0 秒就开始读**，给 1.5 秒缓冲——`LEAD=1.5`，旁白加 `adelay=1500:all=1`，BGM 保持从 0 秒起（开场先有音乐，1.5s 后旁白进来衔接自然）。**三处必须同步**：① 总时长 `DUR = 旁白时长 + LEAD`；② 字幕时间轴整体 `+LEAD`（否则音画字幕错位）；③ 帧数按新 DUR 算。验证方法：`volumedetect` 对比 0~1.4s（应只有 BGM ≈ -42dB）与 1.6s 后（有旁白 ≈ -21dB），再抽 t=1.0s 帧（字幕区应无白字）与 t=2.5s 帧（应有字幕）确认字幕同步后移。
 - 剪辑完成后**草稿要上传到剪映个人云空间**做归档（GUI 操作：草稿项的云备份/上传入口）。这一步目前无法脚本化，属人工或半自动步骤，做完在 `交接说明.md` 进度表标注。
 
@@ -173,6 +178,7 @@ jy_draft.py reopen                                 # 重开剪映并置顶
 - **发布成功后必须把视频加入合集《十分钟读完一本书》**（season_id=9530023，section_id=10677815，2026-11-20 用户明确；此前已发布的书用户已手动加入）。路径：创作中心 → 合集管理 `https://member.bilibili.com/platform/upload-manager/ep` → 该合集「添加单集」→ 勾选新视频 → 下一步 → 完成。API：`https://member.bilibili.com/x2/creative/web/season/section/episodes/add`（POST csrf）。verify 用 `GET /x2/creative/web/season/section?id=10677815` 看 episodes 是否含新 aid。
 - **书单**：`https://docs.qq.com/sheet/DTE1qbHpySU9iWVFG?tab=FG4tKK`（人生必读1000本，含分类/导读/视频状态列，按序号做）；旧的 18 榜单表 `DTGJsZmFLRFpuWGVS` 仅作参考。
   - ⚠️ **新书单 `DTE1qbHpySU9iWVFG` 的状态列是 col8（表头「视频状态」），不是 col14**；旧书单 `DTGJsZmFLRFpuWGVS` 才是 col14。命中书名的所有行写 `✅YYYY-MM-DD 已发布 <BV号>`，写完回读校验。
+  - **朗读者列（2026-12-08 用户明确）**：书单 `lyl48M` 最后一列 col17（表头「朗读者」）。**未做成视频的书一律留空**；每做成一个视频，就按该片实际用的音色填写：夏雨嫣→「燕麦粥」，舒缓女声→「将军」（与「二、文稿」双身份交替规则对应）。发布选书/备片时可用该列确认某本书的主播身份，保证发布文案与评论里的称呼一致。首次批量初始化已完成：195 本有成片的书按字幕开场白实测填入（190 燕麦粥 + 5 将军，其中简·爱、傲慢与偏见、呼啸山庄、倾城之恋、廊桥遗梦、挪威的森林、情人、荆棘鸟等最早一批是将军），未成片的 205 本已清空。**写入在线表格前先确认用户已清除该表筛选/过滤条件，否则非空值写入会被静默丢弃（2026-12-08 实测踩坑）**；写完回读校验。
 - **判断是否已发布，必须查 B站稿件库/archives，不能只看 bili_meta.json 的 bvid**（2026-11-22 茶花女踩坑：meta 里 bvid=None 误判未发布，实际昨晚已全流程做完并上线，导致重复投稿）。查法：Chrome CDP 打开创作中心稿件管理 → `GET member.bilibili.com/x/web/archives?status=all&pn=1&ps=50` 按标题匹配；或公开 API `x/web-interface/view?bvid=<已知bvid>` 看 code=0。重复投稿的审核中废稿（62002 不可见）若最终通过需删除。
 - **纯代码成片发布**：`bili_publish_one.py` 默认找 `<书名>.mov`，纯代码成片是 `<书名>_纯代码合成.mp4`，必须用环境变量 `VIDEO_FILE=<成片绝对路径>` 覆盖。发布脚本不写回 bvid，需 `bili_finalize.py` 或手动回填。
 - **重传与封面修复**：需要重传已发布视频时用 `bili_batch_reupload.py`——按「标题 + ctime」取真实新 bvid，**以稿件库 `x/web/archives` 存在为准**，不要用公开 view API 判定（审核期返回 `-404/-30` 会误判失败）；Chrome 崩溃后批量脚本可能空跑并回填旧/假 bvid，务必核对。封面错误用 `bili_fix_covers.py` 修复（见「四、文章双封面」三道闸）。
