@@ -42,3 +42,6 @@ uploads/
 # ---------- 系统 / 日志 ----------
 .DS_Store
 *.log
+
+# ---------- 临时运行产物 ----------
+06_NiceWeChatFile/_tmp_nymea_payloads*.json
