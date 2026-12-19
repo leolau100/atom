@@ -103,6 +103,38 @@ def style_declaration(html):
     return str(soup)
 
 
+def style_recommend(html):
+    """文末「推荐阅读」区块的链接条目 → 14px 小字（弱于正文 16px 的辅助引流块）。
+
+    规则（2026-12-19 用户要求「推荐阅读字体再小些」）：
+      * h2 为「推荐阅读」时，其后各链接条目的 p/a 字号统一改 14px；
+      * 遇到下一个 h2 或 footer 包裹标记（margin:0;padding:0）即停，不污染其它区块。
+    纯文字条目、无 inline style 的节点也补上 14px，避免被主题默认 16px 覆盖。
+    """
+    try:
+        soup = BeautifulSoup(html, "lxml")
+    except Exception:
+        soup = BeautifulSoup(html, "html.parser")
+    for h2 in soup.find_all("h2"):
+        if h2.get_text(strip=True) != "推荐阅读":
+            continue
+        node = h2.next_sibling
+        while node:
+            name = getattr(node, "name", None)
+            style = node.get("style", "") if name else ""
+            if name == "h2" or "margin:0;padding:0" in style:
+                break  # 下一节 / footer 包裹标记，停止
+            if name in ("p", "section", "div", "ul", "ol", "li"):
+                for el in [node] + node.find_all(True):
+                    s = el.get("style") or ""
+                    s = re.sub(r"font-size:\s*\d+px", "font-size:14px", s)
+                    if "font-size:" not in s:
+                        s = (s + "; font-size:14px").strip("; ")
+                    el["style"] = s
+            node = node.next_sibling
+    return str(soup)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--md", required=True,
@@ -158,6 +190,7 @@ def main():
 
     h = open(f"{NA}/wf.html", encoding="utf-8").read()
     h = style_declaration(h)  # 文末声明节 + url → 15px / #888888
+    h = style_recommend(h)    # 推荐阅读条目 → 14px 小字（2026-12-19）
     h = unwrap_link_spans(h)  # 链接内英文 span 解包，避免微信加文档图标
     open(f"{NA}/wf.html", "w", encoding="utf-8").write(h)
     n_img = len(re.findall(r"<img", h))
