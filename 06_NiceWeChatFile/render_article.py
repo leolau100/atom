@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import time
+import base64
 import pathlib
 import argparse
 import subprocess
@@ -135,6 +136,31 @@ def style_recommend(html):
     return str(soup)
 
 
+def inline_local_images(md_text: str, base_dir: str) -> str:
+    """把 md 中的本地图片路径引用（相对/绝对路径，非 http/data）内联为 base64 data URI。
+
+    2026-12-23 用户明确：md 一律用路径引用而非 base64 内嵌（省 token），
+    渲染时在此统一内联，发布流程（粘贴自动上传）不变。
+    """
+    def repl(m):
+        alt, path = m.group(1), m.group(2).strip()
+        if path.startswith(("http://", "https://", "data:")):
+            return m.group(0)
+        p = pathlib.Path(path)
+        if not p.is_absolute():
+            p = pathlib.Path(base_dir) / p
+        if not p.is_file():
+            print(f"[WARN] 图片不存在，保留原引用: {p}")
+            return m.group(0)
+        ext = p.suffix.lstrip(".").lower()
+        ext = {"jpg": "jpeg"}.get(ext, ext)
+        data = base64.b64encode(p.read_bytes()).decode()
+        print(f"[inline] {p.name} ({len(data)//1024}KB b64)")
+        return f"![{alt}](data:image/{ext};base64,{data})"
+
+    return re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", repl, md_text)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--md", required=True,
@@ -150,8 +176,11 @@ def main():
     md = a.md
     if os.path.isabs(md):
         stem = re.sub(r"[^\w\u4e00-\u9fff-]", "_", pathlib.Path(md).stem)
+        src_text = open(a.md, encoding="utf-8").read()
+        # 本地路径图片 → base64 内联（相对 md 所在目录解析），再拷入 06 根
+        src_text = inline_local_images(src_text, os.path.dirname(os.path.abspath(a.md)))
         md = f"_tmp_{stem}.md"
-        open(f"{NA}/{md}", "w", encoding="utf-8").write(open(a.md, encoding="utf-8").read())
+        open(f"{NA}/{md}", "w", encoding="utf-8").write(src_text)
     print(f"[render] md={md} theme={a.theme} footer={a.footer or '(none)'}")
 
     env = {**os.environ, "PORT": str(a.port)}
