@@ -16,6 +16,7 @@ import os
 import re
 import sys
 import time
+import random
 import base64
 import pathlib
 import argparse
@@ -136,6 +137,52 @@ def style_recommend(html):
     return str(soup)
 
 
+# 正文图片底衬随机浅色板（2026-12-23 用户明确：图片要有底衬、颜色随机、圆角）
+IMAGE_MAT_COLORS = [
+    "#F2F6FA", "#FBF6EE", "#F2F8F3", "#FDF2F4", "#F5F2FB",
+    "#EDF6F8", "#FAF3EC", "#F0F4F9", "#F7F3EC", "#EEF7F5",
+    "#F9F1F5", "#F1F5EE", "#F3F3FA", "#FBF8EC", "#EDF4FA",
+]
+
+
+def style_image_mat(html):
+    """给正文每张图片加「随机浅色 + 圆角」底衬（2026-12-23 用户明确）。
+
+    做法：在承载 <img> 的 <p> 上追加 padding + 随机浅色 background + border-radius，
+    并给 <img> 自身加 border-radius，使图片像放在一张圆角色卡上。
+    * 颜色从 IMAGE_MAT_COLORS 随机取，相邻两张不重复；
+    * 遇到 footer 包裹标记（margin:0;padding:0）跳过，不污染 footer 的「完」；
+    * 底衬只作用于正文图片，不改变图片本身尺寸与 src。
+    """
+    try:
+        soup = BeautifulSoup(html, "lxml")
+    except Exception:
+        soup = BeautifulSoup(html, "html.parser")
+    prev_color = None
+    for img in soup.find_all("img"):
+        p = img.find_parent("p")
+        if p is None:
+            continue
+        ps = p.get("style") or ""
+        if "margin:0;padding:0" in ps:
+            continue  # footer 包裹标记，跳过
+        pool = [c for c in IMAGE_MAT_COLORS if c != prev_color] or IMAGE_MAT_COLORS
+        color = random.choice(pool)
+        prev_color = color
+        ps = re.sub(r"background(?:-color)?:\s*[^;]+;?", "", ps)
+        ps = re.sub(r"border-radius:\s*[^;]+;?", "", ps)
+        ps = re.sub(r"padding:\s*[^;]+;?", "", ps)
+        ps = (ps.rstrip("; ") + f"; padding:10px; background-color:{color}; "
+              f"border-radius:12px;").strip("; ")
+        p["style"] = ps
+        is_ = img.get("style") or ""
+        is_ = re.sub(r"border-radius:\s*[^;]+;?", "", is_)
+        is_ = re.sub(r"margin:\s*[^;]+;?", "", is_)
+        is_ = (is_.rstrip("; ") + "; margin:0 auto; border-radius:8px;").strip("; ")
+        img["style"] = is_
+    return str(soup)
+
+
 def inline_local_images(md_text: str, base_dir: str) -> str:
     """把 md 中的本地图片路径引用（相对/绝对路径，非 http/data）内联为 base64 data URI。
 
@@ -220,6 +267,7 @@ def main():
     h = open(f"{NA}/wf.html", encoding="utf-8").read()
     h = style_declaration(h)  # 文末声明节 + url → 15px / #888888
     h = style_recommend(h)    # 推荐阅读条目 → 14px 小字（2026-12-19）
+    h = style_image_mat(h)    # 正文图片 → 随机浅色圆角底衬（2026-12-23）
     h = unwrap_link_spans(h)  # 链接内英文 span 解包，避免微信加文档图标
     open(f"{NA}/wf.html", "w", encoding="utf-8").write(h)
     n_img = len(re.findall(r"<img", h))
