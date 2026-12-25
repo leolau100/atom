@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="icons/icon128.png">
+<title>截图助手 · 设置</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui,"Microsoft YaHei",sans-serif; }
+  body {
+    min-height: 100vh; color: #475569; padding: 40px 20px 80px;
+    background: linear-gradient(135deg,#f8fbff 0%,#eef4ff 52%,#f6f2ff 100%);
+    background-attachment: fixed;
+  }
+  body::before, body::after { content: ''; position: fixed; border-radius: 50%; pointer-events: none; z-index: -1; }
+  body::before { width: 420px; height: 420px; background: radial-gradient(circle,#bae6fd,transparent 68%); top: -150px; right: -100px; }
+  body::after { width: 460px; height: 460px; background: radial-gradient(circle,#ddd6fe,transparent 68%); bottom: -180px; left: -140px; }
+  .wrap { max-width: 940px; margin: 0 auto; }
+  .head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+  .head .logo { width: 46px; height: 46px; flex: none; }
+  .head .logo img { width: 100%; height: 100%; display: block; border-radius: 14px; box-shadow: 0 8px 20px rgba(79,70,229,.2); }
+  .head h1 { font-size: 22px; font-weight: 750; letter-spacing: -.02em; color: #1e293b; }
+  .sub { color: #64748b; font-size: 13px; line-height: 1.8; margin: 0 0 26px 58px; }
+  .grid { display: grid; grid-template-columns: 1fr 360px; gap: 24px; align-items: start; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } .preview { position: static; } }
+  .card {
+    background: rgba(255,255,255,.88); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,.96); outline: 1px solid #e7edf5; border-radius: 22px; padding: 22px;
+    box-shadow: 0 16px 44px rgba(71,85,105,.1),inset 0 1px 0 #fff; margin-bottom: 20px;
+  }
+  .card h2 { font-size: 15px; font-weight: 750; color: #273449; display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .card h2 .dot { width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg,#3478f6,#6d5ce7); }
+  .card .desc { color: #8492a6; font-size: 12px; line-height: 1.7; margin-bottom: 16px; }
+  /* 渐变 3×3 */
+  .swatches { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+  .sw {
+    position: relative; height: 74px; border-radius: 16px; cursor: pointer; overflow: hidden;
+    border: 2px solid #fff; outline: 1px solid #e2e8f0; transition: transform .15s,box-shadow .15s; display: flex; align-items: flex-end;
+  }
+  .sw:hover { transform: translateY(-2px); box-shadow: 0 10px 22px rgba(71,85,105,.16); }
+  .sw .nm { padding: 6px 10px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(15,23,42,.48); width: 100%; backdrop-filter: blur(4px); }
+  .sw.sel { border-color: #fff; outline: 2px solid #4f7df3; box-shadow: 0 0 0 4px #e0eaff,0 10px 22px rgba(71,85,105,.12); }
+  .sw.sel::after {
+    content: '✓'; position: absolute; right: 8px; top: 6px; width: 20px; height: 20px; border-radius: 50%;
+    background: #fff; color: #3767e8; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(15,23,42,.2);
+  }
+  /* 随机开关 */
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+  .row .lab { font-size: 13px; font-weight: 650; color: #475569; }
+  .row .lab small { display: block; color: #94a3b8; font-weight: 400; font-size: 11px; margin-top: 3px; }
+  .switch { position: relative; width: 48px; height: 27px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; cursor: pointer; transition: .2s; }
+  .slider::before { content: ''; position: absolute; width: 21px; height: 21px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 2px 5px rgba(51,65,85,.2); }
+  .switch input:checked + .slider { background: linear-gradient(135deg,#3478f6,#6d5ce7); }
+  .switch input:checked + .slider::before { transform: translateX(21px); }
+  /* 分段选择 */
+  .seg { display: flex; gap: 6px; padding: 4px; border-radius: 13px; background: #edf1f7; }
+  .seg button {
+    flex: 1; border: 0; background: transparent; color: #8492a6;
+    border-radius: 9px; padding: 9px 6px; cursor: pointer; font-size: 12px; font-weight: 650; transition: .15s;
+  }
+  .seg button:hover { color: #3767e8; }
+  .seg button.on { background: #fff; color: #315fc9; box-shadow: 0 2px 8px rgba(71,85,105,.1); }
+  /* 四边衬底边距 */
+  .pad-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+  .pad-field { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 10px; border-radius: 11px; background: #fff; border: 1px solid #dfe7f2; color: #8492a6; transition: border-color .15s,box-shadow .15s; }
+  .pad-field:focus-within { border-color: #8aaff5; box-shadow: 0 0 0 3px #e8f0ff; }
+  .pad-field span { flex: none; color: #526177; font-size: 12px; font-weight: 650; }
+  .pad-field input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: #334155; font-family: inherit; font-size: 13px; font-weight: 650; line-height: 1.4; text-align: right; }
+  .pad-field em { flex: none; color: #a1aec0; font-size: 11px; font-style: normal; }
+  .pad-reset { margin-top: 12px; padding: 7px 11px; border-radius: 9px; border: 1px solid #dbe4ef; background: #fff; color: #526177; cursor: pointer; font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.4; }
+  .pad-reset:hover:not(:disabled) { color: #3767e8; border-color: #b9cdf4; background: #f5f8ff; }
+  .pad-reset:disabled { color: #94a3b8; background: #f1f5f9; cursor: default; }
+  /* 预览 */
+  .preview { position: sticky; top: 24px; background: rgba(248,250,255,.94); }
+  .pv-box { display: flex; align-items: center; justify-content: center; min-height: 300px; padding: 12px; border-radius: 14px; border: 1px solid #e2e8f0; background: repeating-conic-gradient(#e8edf5 0% 25%,#f8fafc 0% 50%) 50%/16px 16px; }
+  .pv-box canvas { max-width: 100%; height: auto; border-radius: 7px; box-shadow: 0 12px 30px rgba(71,85,105,.14); }
+  .pv-tip { text-align: center; color: #8492a6; font-size: 12px; line-height: 1.6; margin-top: 9px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: rgba(255,255,255,.97); color: #334155; padding: 11px 24px; border-radius: 14px; border: 1px solid #dbe6f5;
+    font-size: 13px; font-weight: 600; box-shadow: 0 14px 40px rgba(51,65,85,.18); transition: .25s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div class="logo"><img src="icons/icon128.png" alt="截图助手 Logo"></div>
+      <h1>截图美化设置</h1>
+    </div>
+    <p class="sub">为截取的图片外侧添加网格（mesh）渐变背景衬底，四角高饱和色团柔和融合，改动即时保存，下次截图自动生效。</p>
+
+    <div class="grid">
+      <div class="left">
+        <div class="card">
+          <h2><span class="dot"></span>网格渐变背景（14 种预设）</h2>
+          <div class="desc">选一种作为默认背景，或开启随机，每次截图自动生成一张撞色网格。</div>
+          <div class="swatches" id="swatches"></div>
+          <div class="row" style="margin-top:18px;border-top:1px dashed #dce4ef;padding-top:14px">
+            <div class="lab">🎲 随机网格<small>每次截图随机生成一组四角撞色色团</small></div>
+            <label class="switch"><input type="checkbox" id="random"><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span class="dot"></span>衬底边距</h2>
+          <div class="desc">默认按截图短边 6% 自动留白（至少 20px）；修改任一项后，四边按此处像素值生效。</div>
+          <div class="pad-grid" id="paddingGrid">
+            <label class="pad-field"><span>上</span><input type="number" min="0" max="500" step="1" data-side="top"><em>px</em></label>
+            <label class="pad-field"><span>右</span><input type="number" min="0" max="500" step="1" data-side="right"><em>px</em></label>
+            <label class="pad-field"><span>下</span><input type="number" min="0" max="500" step="1" data-side="bottom"><em>px</em></label>
+            <label class="pad-field"><span>左</span><input type="number" min="0" max="500" step="1" data-side="left"><em>px</em></label>
+          </div>
+          <button type="button" class="pad-reset" id="padAuto">当前为自动边距</button>
+        </div>
+
+        <div class="card">
+          <h2><span class="dot"></span>动图清晰度</h2>
+          <div class="desc">默认保留共享画面的实际分辨率；其它选项按最长边等比缩小，不会放大低分辨率画面。</div>
+          <div class="seg" id="gifQualitySeg">
+            <button data-v="0">原图画质</button>
+            <button data-v="1920">1080P</button>
+            <button data-v="1280">720P</button>
+            <button data-v="960">540P</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span class="dot"></span>边框效果</h2>
+          <div class="desc">截图与背景之间的边缘处理。</div>
+          <div class="seg" id="borderSeg">
+            <button data-v="none">无边框</button>
+            <button data-v="line">白色描边</button>
+            <button data-v="shadow">柔和投影</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span class="dot"></span>边角形状</h2>
+          <div class="desc">截图四角是圆角还是直角。</div>
+          <div class="seg" id="radiusSeg">
+            <button data-v="round">圆角</button>
+            <button data-v="square">直角</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2><span class="dot"></span>面板位置</h2>
+          <div class="desc">工具面板停靠与滑入的屏幕边位。</div>
+          <div class="seg" id="dockSeg">
+            <button data-v="right">右侧</button>
+            <button data-v="left">左侧</button>
+            <button data-v="top">顶部</button>
+            <button data-v="bottom">底部</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card preview">
+        <h2><span class="dot"></span>实时预览</h2>
+        <div class="desc">下方为截图加衬底后的效果示意。</div>
+        <div class="pv-box"><canvas id="pv"></canvas></div>
+        <div class="pv-tip" id="pvTip"></div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script src="settings.js"></script>
+</body>
+</html>

@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="extension/icons/icon128.png">
+<title>屏幕区域截图 / 动图(GIF) 工具</title>
+<style>
+  :root { color-scheme: light; --ink:#172033; --muted:#64748b; --line:#e3eaf4; --blue:#2563eb; --violet:#6d5ce7; }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; margin: 0; font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; }
+  body {
+    min-height: 100vh; padding: 36px 28px; display: grid; place-items: center; overflow: auto;
+    color: var(--ink); background: linear-gradient(135deg,#f8fbff 0%,#eef4ff 52%,#f6f2ff 100%);
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0; pointer-events: none; opacity: .42;
+    background-image: linear-gradient(rgba(100,116,139,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(100,116,139,.055) 1px,transparent 1px);
+    background-size: 32px 32px;
+    mask-image: linear-gradient(to bottom,black,transparent 82%); -webkit-mask-image: linear-gradient(to bottom,black,transparent 82%);
+  }
+  button { font-family: inherit; }
+  button:focus-visible, .gear-btn:focus-visible { outline: 3px solid rgba(37,99,235,.2); outline-offset: 3px; }
+  .sc-blob { position: fixed; border-radius: 50%; filter: blur(2px); pointer-events: none; z-index: 0; opacity: .62; }
+  .sc-blob.b1 { width: 420px; height: 420px; right: -120px; top: -150px; background: radial-gradient(circle,#bae6fd,transparent 68%); }
+  .sc-blob.b2 { width: 500px; height: 500px; left: -180px; bottom: -200px; background: radial-gradient(circle,#ddd6fe,transparent 68%); }
+  .sc-blob.b3 { width: 260px; height: 260px; left: 54%; top: 62%; background: radial-gradient(circle,#cffafe,transparent 70%); }
+  .hero {
+    position: relative; z-index: 1; width: min(960px,100%); border-radius: 30px;
+    background: rgba(255,255,255,.82); border: 1px solid rgba(255,255,255,.96);
+    box-shadow: 0 28px 80px rgba(71,85,105,.15),0 3px 12px rgba(71,85,105,.05);
+    backdrop-filter: blur(24px) saturate(1.15); -webkit-backdrop-filter: blur(24px) saturate(1.15);
+  }
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid #e9eef6; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-mark { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg,#3b82f6,#6d5ce7); box-shadow: 0 8px 20px rgba(79,70,229,.2); }
+  .brand-mark { overflow: hidden; }
+  .brand-mark img { width: 100%; height: 100%; display: block; }
+  .brand-copy { display: flex; flex-direction: column; gap: 2px; }
+  .brand-name { font-size: 14px; font-weight: 750; letter-spacing: -.01em; color: #1e293b; }
+  .brand-copy small { font-size: 11px; color: #94a3b8; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0,1.12fr) minmax(320px,.88fr); }
+  .intro { padding: 44px 42px 42px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 10px; font-weight: 750; letter-spacing: .17em; color: #4f6bed; }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #3b82f6; box-shadow: 0 0 0 4px #dbeafe; }
+  .hero h1 { margin: 20px 0 14px; font-size: 40px; line-height: 1.25; font-weight: 760; letter-spacing: -.045em; color: #152037; }
+  .hero h1 span { color: #3767e8; }
+  .hero .sub { margin: 0; max-width: 420px; font-size: 14px; line-height: 1.85; color: var(--muted); }
+  .workflow { margin-top: 32px; }
+  .workflow-label { margin-bottom: 11px; font-size: 11px; font-weight: 650; color: #94a3b8; }
+  .steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+  .step { min-width: 0; padding: 13px 10px 12px; border-radius: 15px; background: rgba(248,250,252,.9); border: 1px solid #e8eef6; }
+  .step-num { display: block; margin-bottom: 10px; font-size: 10px; font-weight: 750; color: #7c8ba5; }
+  .step .ico { width: 31px; height: 31px; margin-bottom: 9px; border-radius: 9px; display: grid; place-items: center; color: #3767e8; background: #eaf1ff; }
+  .step .ico svg { width: 16px; height: 16px; }
+  .step .txt { display: block; font-size: 11px; color: #475569; font-weight: 650; white-space: nowrap; }
+  .action-panel { margin: 20px; padding: 25px; border-radius: 22px; background: linear-gradient(145deg,#f6f9ff,#f5f2ff); border: 1px solid #e7ebf6; display: flex; flex-direction: column; justify-content: center; }
+  .panel-heading { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 17px; }
+  .panel-heading strong { font-size: 15px; color: #273449; }
+  .panel-heading span { font-size: 11px; color: #94a3b8; }
+  .capture-action { width: 100%; display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 12px; padding: 15px; border-radius: 16px; text-align: left; cursor: pointer; transition: transform .18s,box-shadow .18s,border-color .18s,background .18s; }
+  .primary-action { color: #fff; border: 1px solid transparent; background: linear-gradient(135deg,#3478f6,#5b5bd6); box-shadow: 0 12px 26px rgba(55,103,232,.22); }
+  .primary-action:hover { transform: translateY(-2px); box-shadow: 0 16px 32px rgba(55,103,232,.3); }
+  .secondary-action { margin-top: 11px; color: #273449; border: 1px solid #dfe6f2; background: rgba(255,255,255,.86); box-shadow: 0 5px 15px rgba(71,85,105,.04); }
+  .secondary-action:hover { transform: translateY(-2px); background: #fff; border-color: #b9cdf8; box-shadow: 0 12px 24px rgba(71,85,105,.09); }
+  .action-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; }
+  .primary-action .action-icon { background: rgba(255,255,255,.16); }
+  .secondary-action .action-icon { color: #3767e8; background: #edf3ff; }
+  .action-icon svg { width: 21px; height: 21px; }
+  .action-text { display: flex; flex-direction: column; gap: 4px; }
+  .action-text strong { font-size: 14px; font-weight: 700; }
+  .action-text small { font-size: 11px; font-weight: 400; opacity: .76; }
+  .action-arrow { font-size: 18px; opacity: .64; }
+  /* 录制动图：点击按钮弹出范围菜单 */
+  .gif-wrap { position: relative; }
+  .gif-caret { font-size: 12px; opacity: .62; }
+  .gif-menu { position: absolute; top: calc(100% + 8px); left: 0; right: 0; padding: 7px; border-radius: 15px; z-index: 50; background: rgba(255,255,255,.98); border: 1px solid #e0e7f1; box-shadow: 0 18px 42px rgba(51,65,85,.18); display: none; flex-direction: column; gap: 3px; }
+  .gif-menu.open { display: flex; animation: menu-in .15s ease-out; }
+  @keyframes menu-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+  .gif-opt { border: 0; background: transparent; color: #475569; text-align: left; cursor: pointer; padding: 11px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+  .gif-opt svg { width: 16px; height: 16px; color: #64748b; }
+  .gif-opt:hover { background: #eff5ff; color: #2559c7; }
+  .gif-opt:hover svg { color: #3767e8; }
+  .action-note { display: flex; align-items: center; gap: 7px; margin-top: 18px; font-size: 11px; color: #8492a6; }
+  .note-dot { width: 6px; height: 6px; border-radius: 50%; background: #60a5fa; }
+  /* 截图历史：条目结构、勾选和批量下载与插件一致 */
+  .sc-hist { position: fixed; left: 16px; top: 50%; transform: translateY(-50%); width: 284px; max-height: 84vh; display: flex; flex-direction: column; border-radius: 20px; z-index: 9999; background: rgba(255,255,255,.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border: 1px solid #e2e9f3; box-shadow: 0 18px 46px rgba(51,65,85,.16); font: 12px/1.5 system-ui,"Microsoft YaHei",sans-serif; color: #475569; }
+  .sc-hist .hist-head { display: flex; align-items: center; gap: 5px; padding: 14px 12px 11px; border-bottom: 1px solid #edf1f7; }
+  .sc-hist .hist-logo { display: flex; align-items: center; gap: 7px; color: #273449; font-size: 14px; font-weight: 750; white-space: nowrap; }
+  .sc-hist .hist-logo-img { width: 25px; height: 25px; flex: none; border-radius: 8px; box-shadow: 0 4px 10px rgba(55,103,232,.18); }
+  .sc-hist .hist-spacer { flex: 1; }
+  .sc-hist .hist-btn { position: relative; width: 27px; height: 27px; padding: 0; border: 0; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #8492a6; background: transparent; transition: color .15s,background .15s; }
+  .sc-hist .hist-btn:hover { color: #3767e8; background: #edf3ff; }
+  .sc-hist .hist-btn.clr:hover { color: #e11d48; background: #fff1f2; }
+  .sc-hist .dlall .badge { position: absolute; right: -3px; top: -4px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px; background: linear-gradient(135deg,#4f7df3,#6d5ce7); color: #fff; font: 700 10px/15px system-ui; text-align: center; display: none; box-shadow: 0 2px 8px rgba(55,103,232,.3); }
+  .sc-hist .dlall.has .badge { display: block; }
+  .sc-hist .list { flex: 1; overflow: auto; padding: 6px 12px 14px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; scrollbar-color: #b9cdf8 transparent; }
+  .sc-hist .list::-webkit-scrollbar { width: 6px; height: 6px; }
+  .sc-hist .list::-webkit-scrollbar-thumb { background: #b9cdf8; border-radius: 999px; }
+  .sc-item { position: relative; flex: none; display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 14px; background: linear-gradient(135deg,#fff,#f8faff); border: 1px solid #e2e9f3; box-shadow: 0 5px 16px rgba(71,85,105,.07); transition: border-color .15s,box-shadow .15s; }
+  .sc-item:hover { border-color: #b9cdf8; }
+  .sc-item.checked { border-color: #c9d8fb; box-shadow: inset 0 0 0 2px #6d8ff0,0 5px 18px rgba(55,103,232,.13); }
+  .sc-item .chk { flex: none; width: 18px; height: 18px; border-radius: 6px; cursor: pointer; border: 1.5px solid #b7c3d4; background: #fff; display: flex; align-items: center; justify-content: center; font: 700 12px/1 system-ui; color: transparent; transition: all .12s; }
+  .sc-item .chk::after { content: '\2713'; }
+  .sc-item .chk:hover { border-color: #3767e8; }
+  .sc-item.checked .chk { background: linear-gradient(135deg,#3478f6,#6d5ce7); border-color: transparent; color: #fff; }
+  .sc-item .thumb { flex: none; }
+  .sc-item .thumb img { width: 72px; height: 72px; display: block; cursor: zoom-in; background: #f1f5f9; border-radius: 9px; object-fit: contain; border: 1px solid #e2e8f0; }
+  .sc-item .thumb img:hover { border-color: #3767e8; box-shadow: 0 0 0 2px #dbe7ff; }
+  .sc-item .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #8492a6; }
+  .sc-item .title { font-size: 12px; font-weight: 700; color: #273449; outline: none; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-bottom: 1px dashed transparent; }
+  .sc-item .title:hover { border-bottom-color: #b9cdf8; }
+  .sc-item .title:focus { border-bottom-color: #3767e8; }
+  .sc-item .title:empty::before { content: '未命名（点击编辑）'; color: #94a3b8; font-weight: 400; }
+  .sc-item .meta { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; font-family: Consolas,monospace; white-space: nowrap; overflow: hidden; }
+  .sc-item .meta-main { display: flex; align-items: center; gap: 4px; max-width: 100%; }
+  .sc-item .meta svg { flex: none; opacity: .65; }
+  .sc-item .meta .sep { opacity: .45; }
+  .sc-item .meta .dims { color: #64748b; font-size: 10px; letter-spacing: .02em; }
+  .sc-item .ops { display: flex; align-items: center; gap: 5px; }
+  .sc-item .ops span { cursor: pointer; font-size: 11px; display: inline-flex; align-items: center; gap: 3px; padding: 3px 7px; border-radius: 7px; transition: background .12s,color .12s; }
+  .sc-item .ops .dl { color: #315fc9; background: #eaf1ff; }
+  .sc-item .ops .dl:hover { color: #1d4ed8; background: #dbe8ff; }
+  .sc-item .ops .del { color: #8492a6; background: #f1f5f9; padding: 3px 6px; }
+  .sc-item .ops .del:hover { color: #e11d48; background: #fff1f2; }
+  .sc-empty { color: #94a3b8; text-align: center; padding: 24px 6px; font-size: 12px; line-height: 1.9; }
+  .sc-empty .e-ico { display: block; margin-bottom: 6px; opacity: .5; }
+  .sc-lightbox { position: fixed; inset: 0; background: rgba(15,23,42,.76); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; cursor: zoom-out; z-index: 10000; }
+  .sc-lightbox img { max-width: 92vw; max-height: 92vh; border-radius: 14px; box-shadow: 0 30px 90px rgba(0,0,0,.35); }
+  /* 历史面板停靠位置（与插件 dock 设置一致） */
+  .sc-hist[data-dock="left"] { left: 16px; right: auto; top: 50%; bottom: auto; transform: translateY(-50%); width: 284px; max-height: 84vh; }
+  .sc-hist[data-dock="right"] { left: auto; right: 16px; top: 50%; bottom: auto; transform: translateY(-50%); width: 284px; max-height: 84vh; }
+  .sc-hist[data-dock="top"] { left: 50%; right: auto; top: 16px; bottom: auto; transform: translateX(-50%); width: min(860px,94vw); max-height: 40vh; }
+  .sc-hist[data-dock="bottom"] { left: 50%; right: auto; bottom: 16px; top: auto; transform: translateX(-50%); width: min(860px,94vw); max-height: 40vh; }
+  .sc-hist[data-dock="top"] .list,.sc-hist[data-dock="bottom"] .list { flex-direction: row; }
+  .sc-hist[data-dock="top"] .sc-item,.sc-hist[data-dock="bottom"] .sc-item { width: 268px; }
+  @media (max-width: 840px) { body { padding: 24px 18px; } .hero-grid { grid-template-columns: 1fr; } .intro { padding: 34px 30px 24px; } .hero h1 { font-size: 34px; } .action-panel { margin: 0 20px 20px; } }
+  @media (max-width: 520px) { .topbar { padding: 16px 18px; } .intro { padding: 30px 22px 22px; } .hero h1 { font-size: 30px; } .steps { gap: 6px; } .step { padding: 11px 7px; } .step .txt { font-size: 10px; } .action-panel { margin: 0 12px 12px; padding: 20px; } }
+  @media (max-height: 720px) and (min-width: 841px) { body { padding-top: 22px; padding-bottom: 22px; } .intro { padding-top: 30px; padding-bottom: 30px; } .hero h1 { font-size: 34px; margin-top: 15px; } .workflow { margin-top: 24px; } }
+  /* 浏览器插件安装入口与引导 */
+  .install-extension { width: 100%; margin-top: 12px; padding: 12px 14px; display: flex; align-items: center; gap: 11px; border: 1px dashed #bfd0ee; border-radius: 14px; color: #526177; background: rgba(255,255,255,.58); cursor: pointer; text-align: left; transition: .16s; }
+  .install-extension:hover { color: #315fc9; border-color: #8eadeb; background: #fff; box-shadow: 0 8px 20px rgba(71,85,105,.08); }
+  .install-ext-icon { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; color: #3767e8; background: #eaf1ff; }
+  .install-ext-icon svg { width: 19px; height: 19px; }
+  .install-ext-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .install-ext-copy strong { color: #334155; font-size: 12px; font-weight: 700; }
+  .install-ext-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #8492a6; font-size: 10px; }
+  .install-ext-arrow { color: #7c8ba5; font-size: 16px; }
+  .install-mask { z-index: 10002; }
+  .install-dialog { position: relative; width: min(570px,94vw); max-height: 90vh; overflow: auto; padding: 30px; border-radius: 24px; color: #475569; background: rgba(255,255,255,.98); border: 1px solid #fff; box-shadow: 0 30px 90px rgba(51,65,85,.25); }
+  .install-close { position: absolute; right: 18px; top: 18px; width: 32px; height: 32px; border: 1px solid #e3eaf3; border-radius: 10px; color: #8492a6; background: #f8fafc; cursor: pointer; font-size: 20px; line-height: 1; }
+  .install-close:hover { color: #e11d48; background: #fff1f2; }
+  .install-badge { width: 48px; height: 48px; margin-bottom: 16px; display: grid; place-items: center; border-radius: 15px; color: #fff; background: linear-gradient(135deg,#3478f6,#6d5ce7); box-shadow: 0 10px 24px rgba(55,103,232,.22); }
+  .install-badge svg { width: 25px; height: 25px; }
+  .install-dialog h2 { margin: 0 40px 7px 0; color: #1e293b; font-size: 21px; }
+  .install-lead { margin: 0 0 20px; color: #718096; font-size: 12px; line-height: 1.75; }
+  .install-steps { display: flex; flex-direction: column; gap: 9px; }
+  .install-step { display: flex; align-items: flex-start; gap: 11px; padding: 11px 13px; border-radius: 12px; background: #f8fafc; border: 1px solid #e7edf5; color: #526177; font-size: 12px; line-height: 1.65; }
+  .install-num { flex: none; width: 22px; height: 22px; margin-top: 1px; display: grid; place-items: center; border-radius: 7px; color: #315fc9; background: #e7efff; font-size: 11px; font-weight: 750; }
+  .install-address-row { display: flex; gap: 8px; margin-top: 16px; }
+  .install-address-row input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #dce5f1; border-radius: 10px; outline: none; color: #315fc9; background: #f8fafc; font: 12px Consolas,monospace; }
+  .install-copy, .install-secondary { padding: 9px 14px; border: 1px solid #dbe4ef; border-radius: 10px; color: #526177; background: #fff; cursor: pointer; font-size: 12px; font-weight: 650; }
+  .install-copy:hover, .install-secondary:hover { color: #3767e8; border-color: #b9cdf8; }
+  .install-actions { display: flex; gap: 10px; margin-top: 20px; }
+  .install-download { flex: 1; padding: 11px 16px; border-radius: 11px; color: #fff; background: linear-gradient(135deg,#3478f6,#5b5bd6); text-align: center; text-decoration: none; font-size: 12px; font-weight: 700; box-shadow: 0 8px 18px rgba(55,103,232,.18); }
+  .install-limit { margin-top: 14px; color: #94a3b8; font-size: 10px; line-height: 1.65; }
+  @media (max-width: 520px) { .install-dialog { padding: 24px 20px; } .install-address-row { flex-direction: column; } }
+  /* 设置入口与弹层 */
+  .gear-btn { width: 40px; height: 40px; padding: 0; border-radius: 12px; display: grid; place-items: center; cursor: pointer; color: #718096; background: #f8fafc; border: 1px solid #e3eaf3; transition: .15s; }
+  .gear-btn:hover { color: #3767e8; border-color: #c4d5f7; background: #eff5ff; transform: translateY(-1px); }
+  .gear-btn svg { width: 18px; height: 18px; fill: currentColor; }
+  .sc-set-mask { position: fixed; inset: 0; z-index: 10001; background: rgba(51,65,85,.3); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; padding: 24px; }
+  .sc-set-mask.open { display: flex; }
+  .sc-set { position: relative; width: min(900px,96vw); max-height: 90vh; overflow: auto; border-radius: 24px; padding: 28px; color: #273449; background: #fff; border: 1px solid rgba(255,255,255,.95); box-shadow: 0 32px 90px rgba(51,65,85,.24); }
+  .sc-set h3 { margin: 0 0 5px; font-size: 20px; font-weight: 750; letter-spacing: -.02em; color: #1e293b; }
+  .sc-set .setsub { font-size: 12px; line-height: 1.7; color: #8492a6; margin-bottom: 22px; padding-right: 38px; }
+  .sc-set .close { position: absolute; top: 20px; right: 20px; width: 34px; height: 34px; border-radius: 10px; cursor: pointer; color: #8492a6; background: #f8fafc; border: 1px solid #e5eaf2; display: grid; place-items: center; font-size: 18px; transition: .15s; }
+  .sc-set .close:hover { color: #e11d48; border-color: #fecdd3; background: #fff1f2; }
+  .sc-set .cols { display: grid; grid-template-columns: 1fr 290px; gap: 20px; align-items: start; }
+  .sc-set .block { background: #f8fafc; border: 1px solid #e7edf4; border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .sc-set .block h4 { margin: 0 0 4px; font-size: 13px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 8px; }
+  .sc-set .block h4 .dot { width: 7px; height: 7px; border-radius: 50%; background: #4f7df3; }
+  .sc-set .block .bd { font-size: 11px; line-height: 1.6; color: #94a3b8; margin-bottom: 12px; }
+  .sc-set .swatches { display: grid; grid-template-columns: repeat(3,1fr); gap: 9px; }
+  .sc-set .sw { position: relative; height: 58px; border-radius: 11px; cursor: pointer; overflow: hidden; border: 2px solid #fff; outline: 1px solid #e2e8f0; display: flex; align-items: flex-end; transition: transform .12s,box-shadow .12s; }
+  .sc-set .sw:hover { transform: translateY(-2px); box-shadow: 0 7px 16px rgba(71,85,105,.14); }
+  .sc-set .sw .nm { padding: 4px 8px; font-size: 11px; font-weight: 650; color: #fff; background: rgba(15,23,42,.5); width: 100%; backdrop-filter: blur(3px); }
+  .sc-set .sw.sel { border-color: #fff; outline: 2px solid #4f7df3; box-shadow: 0 0 0 4px #e0eaff; }
+  .sc-set .sw.sel::after { content: '\2713'; position: absolute; right: 6px; top: 5px; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: #3767e8; font-size: 12px; font-weight: 800; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(15,23,42,.2); }
+  .sc-set .srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding-top: 13px; border-top: 1px dashed #dce4ef; }
+  .sc-set .srow .lab { font-size: 12px; font-weight: 650; color: #475569; }
+  .sc-set .srow .lab small { display: block; color: #94a3b8; font-weight: 400; font-size: 11px; margin-top: 3px; }
+  .sc-set .sc-switch { position: relative; width: 42px; height: 24px; flex: none; }
+  .sc-set .sc-switch input { opacity: 0; width: 0; height: 0; }
+  .sc-set .sc-slider { position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; cursor: pointer; transition: .2s; }
+  .sc-set .sc-slider::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 2px 5px rgba(51,65,85,.2); }
+  .sc-set .sc-switch input:checked + .sc-slider { background: #4f7df3; }
+  .sc-set .sc-switch input:checked + .sc-slider::before { transform: translateX(18px); }
+  .sc-set .seg { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: #edf1f7; }
+  .sc-set .seg button { flex: 1; border: 0; background: transparent; color: #8492a6; border-radius: 9px; padding: 8px 5px; cursor: pointer; font-size: 11px; font-weight: 650; font-family: inherit; transition: .15s; }
+  .sc-set .seg button:hover { color: #3767e8; }
+  .sc-set .seg button.on { background: #fff; color: #315fc9; box-shadow: 0 2px 8px rgba(71,85,105,.1); }
+  .sc-set .pad-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+  .sc-set .pad-field { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 8px; border-radius: 10px; background: #fff; border: 1px solid #dfe7f2; color: #8492a6; transition: border-color .15s,box-shadow .15s; }
+  .sc-set .pad-field:focus-within { border-color: #8aaff5; box-shadow: 0 0 0 3px #e8f0ff; }
+  .sc-set .pad-field span { flex: none; color: #526177; font-size: 11px; font-weight: 650; }
+  .sc-set .pad-field input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: #334155; font-family: inherit; font-size: 12px; font-weight: 650; line-height: 1.4; text-align: right; }
+  .sc-set .pad-field em { flex: none; color: #a1aec0; font-size: 10px; font-style: normal; }
+  .sc-set .pad-reset { margin-top: 10px; padding: 6px 10px; border-radius: 8px; border: 1px solid #dbe4ef; background: #fff; color: #526177; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1.4; }
+  .sc-set .pad-reset:hover:not(:disabled) { color: #3767e8; border-color: #b9cdf4; background: #f5f8ff; }
+  .sc-set .pad-reset:disabled { color: #94a3b8; background: #f1f5f9; cursor: default; }
+  .sc-set .pv { position: sticky; top: 0; margin-bottom: 0; background: #f5f8ff; }
+  .sc-set .pv-box { display: flex; align-items: center; justify-content: center; padding: 12px; background: repeating-conic-gradient(#e8edf5 0% 25%,#f8fafc 0% 50%) 50%/16px 16px; border-radius: 13px; border: 1px solid #e2e8f0; }
+  .sc-set .pv-box canvas { max-width: 100%; height: auto; border-radius: 7px; box-shadow: 0 10px 24px rgba(71,85,105,.12); }
+  .sc-set .pv-tip { text-align: center; color: #8492a6; font-size: 11px; line-height: 1.6; margin-top: 9px; }
+  @media (max-width: 720px) { .sc-set { padding: 22px; } .sc-set .cols { grid-template-columns: 1fr; } .sc-set .pv { position: static; } }
+</style>
+</head>
+<body>
+  <div class="sc-blob b1"></div><div class="sc-blob b2"></div><div class="sc-blob b3"></div>
+  <main class="hero">
+    <div class="topbar">
+      <div class="brand">
+        <span class="brand-mark"><img src="extension/icons/icon128.png" alt="Screen Studio Logo"></span>
+        <span class="brand-copy"><span class="brand-name">Screen Studio</span><small>屏幕捕捉工作台</small></span>
+      </div>
+      <button type="button" class="gear-btn" id="btnSet" title="截图与录制设置" aria-label="截图与录制设置"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.24-.08-.5 0-.65.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6a3.6 3.6 0 110-7.2 3.6 3.6 0 010 7.2z"/></svg></button>
+    </div>
+    <div class="hero-grid">
+      <section class="intro">
+        <div class="eyebrow"><span class="status-dot"></span>CAPTURE · CREATE · SHARE</div>
+        <h1>让屏幕记录，<br><span>更清晰、更简单</span></h1>
+        <p class="sub">框选需要的内容，快速生成高清截图或动图。无需复杂操作，专注于表达本身。</p>
+        <div class="workflow">
+          <div class="workflow-label">三步完成一次屏幕记录</div>
+          <div class="steps">
+            <div class="step" title="在浏览器弹窗里选择要共享的窗口、标签页或屏幕"><span class="step-num">01</span><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><span class="txt">选择共享画面</span></div>
+            <div class="step" title="框选区域或直接录制全屏"><span class="step-num">02</span><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/><path d="m9 9 6 6M15 9l-6 6"/></svg></span><span class="txt">框选录制区域</span></div>
+            <div class="step" title="成品进入历史面板，可预览或下载"><span class="step-num">03</span><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg></span><span class="txt">保存与下载</span></div>
+          </div>
+        </div>
+      </section>
+      <section class="action-panel" aria-label="截图与录制">
+        <div class="panel-heading"><strong>开始捕捉</strong><span>选择输出格式</span></div>
+        <button type="button" class="capture-action primary-action" id="btnPng">
+          <span class="action-icon"><svg viewBox="0 0 1024 1024" fill="currentColor"><path d="M128 320V128h192v64H192v128h-64zM704 128h192v192h-64V192h-128v-64zM128 704h64v128h128v64H128V704zM896 704v192H704v-64h128v-128h64z"/></svg></span>
+          <span class="action-text"><strong>区域截图</strong><small>框选区域，保存高清 PNG</small></span><span class="action-arrow">→</span>
+        </button>
+        <div class="gif-wrap">
+          <button type="button" class="capture-action secondary-action" id="btnGif" aria-haspopup="true">
+            <span class="action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span>
+            <span class="action-text"><strong>录制动图</strong><small>全屏或区域，生成 GIF</small></span><span class="gif-caret">▾</span>
+          </button>
+          <div class="gif-menu" id="gifMenu">
+            <button type="button" class="gif-opt" data-mode="full"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>全屏录制</button>
+            <button type="button" class="gif-opt" data-mode="region"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>区域录制</button>
+          </div>
+        </div>
+        <button type="button" class="install-extension" id="btnInstallExt">
+          <span class="install-ext-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 7V5a2 2 0 0 0-4 0v2H6v4H4a2 2 0 0 0 0 4h2v4h4v2a2 2 0 0 0 4 0v-2h4v-4h2a2 2 0 0 0 0-4h-2V7h-4Z"/></svg></span>
+          <span class="install-ext-copy"><strong>安装浏览器插件</strong><small id="installBrowser">正在识别当前浏览器…</small></span><span class="install-ext-arrow">↓</span>
+        </button>
+        <div class="action-note"><span class="note-dot"></span>截图与动图会自动收入历史面板</div>
+      </section>
+    </div>
+  </main>
+
+<div class="sc-set-mask install-mask" id="installMask" role="dialog" aria-modal="true" aria-labelledby="installTitle">
+  <div class="install-dialog">
+    <button type="button" class="install-close" id="installClose" aria-label="关闭安装指引">×</button>
+    <div class="install-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 7V5a2 2 0 0 0-4 0v2H6v4H4a2 2 0 0 0 0 4h2v4h4v2a2 2 0 0 0 4 0v-2h4v-4h2a2 2 0 0 0 0-4h-2V7h-4Z"/></svg></div>
+    <h2 id="installTitle">安装浏览器插件</h2>
+    <p class="install-lead" id="installLead"></p>
+    <div class="install-steps" id="installSteps"></div>
+    <div class="install-address-row" id="installAddressRow"><input id="installAddress" readonly aria-label="扩展程序管理页地址"><button type="button" class="install-copy" id="installCopy">复制地址</button></div>
+    <div class="install-actions"><a class="install-download" id="installDownload" href="screen-capture-extension.zip" download="screen-capture-extension.zip">重新下载安装包</a><button type="button" class="install-secondary" id="installOk">知道了</button></div>
+    <div class="install-limit" id="installLimit">受浏览器安全限制，网页不能替用户静默安装插件；下载后需按上述步骤手动确认加载。</div>
+  </div>
+</div>
+
+<div class="sc-set-mask" id="setMask">
+  <div class="sc-set">
+    <div class="close" id="setClose">×</div>
+    <h3>截图与录制设置</h3>
+    <div class="setsub">为截取的图片外侧添加网格（mesh）渐变背景衬底，四角高饱和色团柔和融合；与插件版共用同一套预设。</div>
+    <div class="cols">
+      <div class="left">
+        <div class="block">
+          <h4><span class="dot"></span>网格渐变背景（14 种预设）</h4>
+          <div class="bd">选一种作为默认背景，或开启随机，每次截图自动生成一张撞色网格。</div>
+          <div class="swatches" id="setSwatches"></div>
+          <div class="srow">
+            <div class="lab">🎲 随机网格<small>每次截图随机生成一组四角撞色色团</small></div>
+            <label class="sc-switch"><input type="checkbox" id="setRandom"><span class="sc-slider"></span></label>
+          </div>
+        </div>
+        <div class="block">
+          <h4><span class="dot"></span>衬底边距</h4>
+          <div class="bd">默认按截图短边 6% 自动留白（至少 20px）；修改任一项后，四边按此处像素值生效。</div>
+          <div class="pad-grid" id="setPadding">
+            <label class="pad-field"><span>上</span><input type="number" min="0" max="500" step="1" data-side="top"><em>px</em></label>
+            <label class="pad-field"><span>右</span><input type="number" min="0" max="500" step="1" data-side="right"><em>px</em></label>
+            <label class="pad-field"><span>下</span><input type="number" min="0" max="500" step="1" data-side="bottom"><em>px</em></label>
+            <label class="pad-field"><span>左</span><input type="number" min="0" max="500" step="1" data-side="left"><em>px</em></label>
+          </div>
+          <button type="button" class="pad-reset" id="setPadAuto">当前为自动边距</button>
+        </div>
+        <div class="block">
+          <h4><span class="dot"></span>动图清晰度</h4>
+          <div class="bd">默认保留实际分辨率；其它选项按最长边等比缩小，不会放大低分辨率画面。</div>
+          <div class="seg" id="setGifQuality"><button data-v="0">原图画质</button><button data-v="1920">1080P</button><button data-v="1280">720P</button><button data-v="960">540P</button></div>
+        </div>
+        <div class="block">
+          <h4><span class="dot"></span>边框效果</h4>
+          <div class="bd">截图与背景之间的边缘处理。</div>
+          <div class="seg" id="setBorder"><button data-v="none">无边框</button><button data-v="line">白色描边</button><button data-v="shadow">柔和投影</button></div>
+        </div>
+        <div class="block">
+          <h4><span class="dot"></span>边角形状</h4>
+          <div class="bd">截图四角是圆角还是直角。</div>
+          <div class="seg" id="setRadius"><button data-v="round">圆角</button><button data-v="square">直角</button></div>
+        </div>
+        <div class="block">
+          <h4><span class="dot"></span>历史面板位置</h4>
+          <div class="bd">截图历史面板停靠的屏幕边位。</div>
+          <div class="seg" id="setDock"><button data-v="left">左侧</button><button data-v="right">右侧</button><button data-v="top">顶部</button><button data-v="bottom">底部</button></div>
+        </div>
+      </div>
+      <div class="block pv">
+        <h4><span class="dot"></span>实时预览</h4>
+        <div class="bd">下方为截图加衬底后的效果示意。</div>
+        <div class="pv-box"><canvas id="setPv"></canvas></div>
+        <div class="pv-tip" id="setPvTip"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ==================== 可调参数 ==================== */
+  const Z        = 2147483646;
+  const FPS      = 12;           // 动图帧率
+  const MAX_MS   = 60000;        // 动图最长录制时间(毫秒)
+
+  /* ==================== 内置 GIF 编码器（纯 JS，无依赖） ==================== */
+
+  // 颜色量化：4-4-4 分桶统计，取出现最多的 256 个桶的均值为调色板
+  function quantizeFrame(data, w, h) {
+    const buckets = new Map(); // key(12bit) -> [count, rSum, gSum, bSum]
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      let bk = buckets.get(key);
+      if (!bk) { bk = [0, 0, 0, 0]; buckets.set(key, bk); }
+      bk[0]++; bk[1] += r; bk[2] += g; bk[3] += b;
+    }
+    const list = [];
+    buckets.forEach((bk, key) => list.push({ key, n: bk[0], r: bk[1] / bk[0], g: bk[2] / bk[0], b: bk[3] / bk[0] }));
+    list.sort((a, b) => b.n - a.n);
+    const top = list.slice(0, 256);
+    const palette = new Uint8Array(256 * 3);
+    const keyToIdx = new Map();
+    top.forEach((e, idx) => {
+      palette[idx * 3] = e.r | 0; palette[idx * 3 + 1] = e.g | 0; palette[idx * 3 + 2] = e.b | 0;
+      keyToIdx.set(e.key, idx);
+    });
+    const indices = new Uint8Array(w * h);
+    const nearCache = new Map();
+    let p = 0;
+    for (let i = 0; i < data.length; i += 4, p++) {
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      let idx = keyToIdx.get(key);
+      if (idx === undefined) {
+        idx = nearCache.get(key);
+        if (idx === undefined) {
+          let best = 0, bd = Infinity;
+          for (let c = 0; c < top.length; c++) {
+            const dr = palette[c * 3] - r, dg = palette[c * 3 + 1] - g, db = palette[c * 3 + 2] - b;
+            const d = dr * dr + dg * dg + db * db;
+            if (d < bd) { bd = d; best = c; }
+          }
+          idx = best; nearCache.set(key, idx);
+        }
+      }
+      indices[p] = idx;
+    }
+    return { palette, indices };
+  }
+
+  // GIF LZW 压缩（minCodeSize 固定 8 位调色板）
+  // 采用“延迟添加”：输出一个码后才添加上一步的字典条目，
+  // 保证编码器与解码器的码宽升级(9/10/11/12位)时机完全同步，否则位流错位导致花屏
+  function lzwEncode(minCodeSize, indices) {
+    const clear = 1 << minCodeSize, eoi = clear + 1;
+    let codeSize = minCodeSize + 1;
+    let next = eoi + 1;
+    let map = new Map();
+    const out = [];
+    let buf = 0, bits = 0;
+    const put = code => {
+      buf |= code << bits;
+      bits += codeSize;
+      while (bits >= 8) { out.push(buf & 0xff); buf >>= 8; bits -= 8; }
+    };
+    // 在输出当前码后，才把上一步挂起的 (prev+k) 新串加入字典
+    let pendingKey = -1;
+    const flushPending = () => {
+      if (pendingKey < 0) return false;
+      if (next >= 4096) {
+        // 字典写满：先按当前 12 位宽输出 CLEAR，再重置（与解码器同步）
+        put(clear);
+        map = new Map();
+        next = eoi + 1;
+        codeSize = minCodeSize + 1;
+        pendingKey = -1;
+        return true;           // 告知调用方已清空，需丢弃跨边界的挂起键
+      } else {
+        map.set(pendingKey, next);
+        next++;
+        if (next === (1 << codeSize) && codeSize < 12) codeSize++;
+        pendingKey = -1;
+        return false;
+      }
+    };
+    put(clear);
+    let prev = indices[0];
+    for (let i = 1; i < indices.length; i++) {
+      const k = indices[i];
+      const key = (prev << 8) | k;
+      const found = map.get(key);
+      if (found !== undefined) { prev = found; continue; }
+      put(prev);
+      const cleared = flushPending();
+      if (!cleared) pendingKey = key; // 刚输出 CLEAR 则不保留跨边界的 (prev,k)
+      prev = k;
+    }
+    put(prev);
+    flushPending();
+    put(eoi);
+    if (bits > 0) out.push(buf & 0xff);
+    return Uint8Array.from(out);
+  }
+
+  function GifEncoder(width, height) {
+    this.w = width; this.h = height;
+    this.chunks = []; this.frameCount = 0;
+  }
+
+  GifEncoder.prototype.addFrame = function (rgba, delayMs) {
+    const q = quantizeFrame(rgba, this.w, this.h);
+    const lzw = lzwEncode(8, q.indices);
+    const parts = [];
+
+    if (this.frameCount === 0) {
+      const header = new Uint8Array(6 + 7);
+      'GIF89a'.split('').forEach((ch, i) => header[i] = ch.charCodeAt(0));
+      header[6] = this.w & 255; header[7] = this.w >> 8;
+      header[8] = this.h & 255; header[9] = this.h >> 8;
+      header[10] = 0; header[11] = 0; header[12] = 0; // 无全局调色板，逐帧局部调色板
+      parts.push(header);
+      parts.push(Uint8Array.from([0x21, 0xFF, 0x0B, // Netscape 循环扩展，无限循环
+        0x4E, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2E, 0x30,
+        0x03, 0x01, 0x00, 0x00, 0x00]));
+    }
+
+    const delay = Math.max(2, Math.round(delayMs / 10)); // 单位 1/100 秒
+    // 图形控制扩展: 引入符 标签 块长(4) [打包位 延迟低 延迟高 透明索引] 块结束符
+    parts.push(Uint8Array.from([0x21, 0xF9, 0x04, 0x04, delay & 255, delay >> 8, 0x00, 0x00]));
+
+    const img = new Uint8Array(10);
+    img[0] = 0x2C;
+    img[5] = this.w & 255; img[6] = this.w >> 8;
+    img[7] = this.h & 255; img[8] = this.h >> 8;
+    img[9] = 0x87; // 有局部调色板，256 色
+    parts.push(img, q.palette);
+
+    parts.push(Uint8Array.from([8])); // LZW 最小码长
+    for (let i = 0; i < lzw.length; i += 255) {
+      const n = Math.min(255, lzw.length - i);
+      const b = new Uint8Array(n + 1);
+      b[0] = n; b.set(lzw.subarray(i, i + n), 1);
+      parts.push(b);
+    }
+    parts.push(Uint8Array.from([0])); // 数据块结束
+
+    let len = 0;
+    parts.forEach(pt => len += pt.length);
+    const chunk = new Uint8Array(len);
+    let off = 0;
+    parts.forEach(pt => { chunk.set(pt, off); off += pt.length; });
+    this.chunks.push(chunk);
+    this.frameCount++;
+  };
+
+  GifEncoder.prototype.finish = function () {
+    return new Blob(this.chunks.concat([Uint8Array.from([0x3B])]), { type: 'image/gif' });
+  };
+
+  /* ==================== 内部状态 ==================== */
+  let panel = null, ov = null, videoEl = null, stream = null;
+  let onKey = null, recTimer = null;
+  let gifEnc = null, gifFrames = 0;   // 录制中的编码器状态，用于“停止共享”时自动保存
+  const cleanups = [];
+
+  /* ==================== 网格渐变（mesh）衬底：与插件版 content.js / settings.js 完全一致 ====================
+     每项 { n:名称, base:底色, b:[[颜色, x, y, 半径], ...] }，x/y 为 0~1 相对坐标。 */
+  const MESH = [
+    { n: '极光',   base: '#0b1626', b: [['#17c3a6', .10, .12, .70], ['#2f7dff', .08, .92, .78], ['#8b5cf6', .92, .80, .74], ['#22d3ee', .90, .06, .66]] },
+    { n: '蜜桃日落', base: '#2a1233', b: [['#ff9a5a', .12, .10, .72], ['#ff5f8f', .88, .18, .70], ['#a24bd6', .82, .92, .78], ['#ffcf6b', .16, .88, .64]] },
+    { n: '深海蓝', base: '#041226', b: [['#0ea5e9', .10, .14, .74], ['#2563eb', .86, .10, .70], ['#06b6d4', .82, .90, .76], ['#1e3a8a', .12, .88, .72]] },
+    { n: '紫罗兰', base: '#160a2e', b: [['#7c3aed', .12, .12, .74], ['#c026d3', .88, .20, .70], ['#4f46e5', .82, .90, .76], ['#a855f7', .14, .86, .68]] },
+    { n: '翡翠森林', base: '#04211a', b: [['#10b981', .12, .12, .74], ['#22d3ee', .86, .16, .70], ['#65a30d', .82, .90, .76], ['#059669', .14, .88, .70]] },
+    { n: '玫瑰金', base: '#2b1418', b: [['#fb7185', .12, .10, .72], ['#f59e0b', .88, .16, .70], ['#e11d48', .84, .92, .76], ['#fda4af', .14, .88, .66]] },
+    { n: '霓虹夜', base: '#0a0618', b: [['#ff2bd1', .10, .12, .72], ['#00e5ff', .90, .16, .72], ['#7c3aed', .84, .92, .76], ['#ff8a00', .12, .88, .66]] },
+    { n: '落日橙', base: '#2b1500', b: [['#ff7a00', .12, .10, .74], ['#ffb703', .88, .18, .70], ['#ff4d6d', .82, .92, .74], ['#e8590c', .14, .88, .70]] },
+    { n: '青柠薄荷', base: '#0a2018', b: [['#a3e635', .12, .12, .72], ['#2dd4bf', .88, .16, .72], ['#34d399', .82, .90, .74], ['#22d3ee', .14, .88, .68]] },
+    { n: '糖果',   base: '#2b0f24', b: [['#f472b6', .12, .10, .72], ['#60a5fa', .88, .14, .72], ['#facc15', .84, .92, .72], ['#a78bfa', .14, .88, .68]] },
+    { n: '石墨冷灰', base: '#14171c', b: [['#4b5563', .12, .12, .74], ['#0ea5e9', .88, .18, .68], ['#64748b', .82, .90, .74], ['#334155', .14, .88, .70]] },
+    { n: '薰衣草', base: '#1a1030', b: [['#a78bfa', .12, .10, .74], ['#f0abfc', .88, .16, .70], ['#818cf8', .82, .92, .76], ['#c4b5fd', .14, .88, .68]] },
+    { n: '奶油粉', base: '#f7ece6', b: [['#ffd6e8', .12, .12, .74], ['#ffe0b8', .88, .16, .72], ['#fbcfe8', .82, .90, .74], ['#fef3c7', .14, .88, .70]] },
+    { n: '淡雾蓝', base: '#eef3fb', b: [['#bfdbfe', .12, .10, .74], ['#c7d2fe', .88, .16, .72], ['#a5f3fc', .84, .92, .74], ['#e0e7ff', .14, .88, .70]] }
+  ];
+  const DEFAULTS = { bgMode: 'fixed', bgIndex: 0, border: 'shadow', radius: 'round', dock: 'left', padding: null, gifMaxSide: 0 };
+  let set = Object.assign({}, DEFAULTS);
+
+  const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+  const hexRgb = hex => {
+    let h = hex.replace('#', '');
+    if (h.length === 3) h = h.split('').map(c => c + c).join('');
+    const n = parseInt(h, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const hslToHex = (h, s, l) => {
+    s /= 100; l /= 100;
+    const k = n => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = n => { const c = l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return Math.round(255 * c).toString(16).padStart(2, '0'); };
+    return '#' + f(0) + f(8) + f(4);
+  };
+  function roundRectPath(ctx, x, y, w, h, r) {
+    if (r <= 0) { ctx.rect(x, y, w, h); return; }
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  // 在画布上绘制一个 mesh 渐变：先铺 base 底色，再将各高饱和色团径向柔和叠加
+  function paintMesh(ctx, w, h, m) {
+    ctx.fillStyle = m.base; ctx.fillRect(0, 0, w, h);
+    const R = Math.max(w, h);
+    for (const blob of m.b) {
+      const [c, bx, by, br] = blob;
+      const cx = bx * w, cy = by * h, rad = R * (br || .7);
+      const [r, g, b] = hexRgb(c);
+      const grd = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      grd.addColorStop(0, `rgba(${r},${g},${b},.95)`);
+      grd.addColorStop(.55, `rgba(${r},${g},${b},.42)`);
+      grd.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = grd; ctx.fillRect(0, 0, w, h);
+    }
+  }
+  // 随机生成一张撞色 mesh：暗底为主 + 3~4 个高饱和色团随机位置
+  function randMesh() {
+    const dark = Math.random() < .78;
+    const base = hslToHex(Math.floor(Math.random() * 360), dark ? 30 : 35, dark ? 8 + Math.random() * 6 : 88 - Math.random() * 4);
+    const n = 3 + Math.floor(Math.random() * 2);
+    const b = [];
+    for (let i = 0; i < n; i++) {
+      const col = hslToHex(Math.floor(Math.random() * 360), 70 + Math.random() * 25, dark ? 52 + Math.random() * 12 : 66 + Math.random() * 10);
+      b.push([col, Math.random(), Math.random(), .60 + Math.random() * .22]);
+    }
+    return { n: '随机', base, b };
+  }
+  // 用 CSS 多 radial-gradient 近似预览色板
+  const meshCss = m => m.b.map(([c, x, y]) => `radial-gradient(circle at ${(x * 100).toFixed(0)}% ${(y * 100).toFixed(0)}%, ${c} 0%, transparent 58%)`).join(', ') + `, ${m.base}`;
+  function clampPad(value) {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.max(0, Math.min(500, Math.round(n))) : 0;
+  }
+  function getPadding(shot, s) {
+    const auto = Math.round(Math.max(20, Math.min(shot.width, shot.height) * 0.06));
+    if (!s.padding || typeof s.padding !== 'object') return { top: auto, right: auto, bottom: auto, left: auto };
+    return {
+      top: s.padding.top == null ? auto : clampPad(s.padding.top),
+      right: s.padding.right == null ? auto : clampPad(s.padding.right),
+      bottom: s.padding.bottom == null ? auto : clampPad(s.padding.bottom),
+      left: s.padding.left == null ? auto : clampPad(s.padding.left)
+    };
+  }
+  // 合成：截图外侧加 mesh 渐变衬底 + 边框 + 圆角（导出 PNG 带透明圆角）
+  function compose(shot, s) {
+    const pads = getPadding(shot, s);
+    const pad = (pads.top + pads.right + pads.bottom + pads.left) / 4;
+    const out = mkCanvas(shot.width + pads.left + pads.right, shot.height + pads.top + pads.bottom);
+    const ctx = out.getContext('2d');
+    const outerR = s.radius === 'square' ? 0 : Math.round(Math.min(out.width, out.height) * 0.035);
+    ctx.save();
+    if (outerR > 0) { ctx.beginPath(); roundRectPath(ctx, 0, 0, out.width, out.height, outerR); ctx.clip(); }
+    const m = s.bgMode === 'random' ? randMesh() : MESH[s.bgIndex % MESH.length];
+    paintMesh(ctx, out.width, out.height, m);
+    const r = s.radius === 'square' ? 0 : Math.round(Math.min(shot.width, shot.height) * 0.04);
+    if (s.border === 'shadow') { ctx.shadowColor = 'rgba(70,45,20,.28)'; ctx.shadowBlur = pad * 0.6; ctx.shadowOffsetY = pad * 0.15; }
+    ctx.beginPath(); roundRectPath(ctx, pads.left, pads.top, shot.width, shot.height, r); ctx.save(); ctx.clip();
+    ctx.drawImage(shot, pads.left, pads.top);
+    ctx.restore();
+    if (s.border === 'line') {
+      ctx.beginPath(); roundRectPath(ctx, pads.left, pads.top, shot.width, shot.height, r);
+      ctx.lineWidth = Math.max(2, Math.round(pad * 0.1)); ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.stroke();
+    }
+    ctx.restore();
+    return out;
+  }
+
+  /* 预览用的模拟截图（与插件 settings.js 一致） */
+  function makeShot() {
+    const w = 440, h = 280, c = mkCanvas(w, h);
+    const x = c.getContext('2d');
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#f4ede7'; x.fillRect(0, 0, w, 44);
+    x.fillStyle = '#ff7e5f'; x.beginPath(); x.arc(24, 22, 7, 0, 7); x.fill();
+    x.fillStyle = '#ffd166'; x.beginPath(); x.arc(46, 22, 7, 0, 7); x.fill();
+    x.fillStyle = '#7fdcc0'; x.beginPath(); x.arc(68, 22, 7, 0, 7); x.fill();
+    x.fillStyle = '#e6dccf'; x.fillRect(110, 15, 200, 14);
+    x.fillStyle = '#faf5f0'; x.fillRect(0, 44, 96, h - 44);
+    for (let i = 0; i < 5; i++) { x.fillStyle = '#ece2d6'; x.fillRect(14, 66 + i * 34, 68, 12); }
+    x.fillStyle = '#ffe8d6'; roundRectPath(x, 116, 64, 140, 84, 10); x.fill();
+    x.fillStyle = '#d8ecff'; roundRectPath(x, 268, 64, 140, 84, 10); x.fill();
+    x.fillStyle = '#e6dccf'; x.fillRect(116, 168, 292, 14);
+    x.fillStyle = '#ece2d6'; x.fillRect(116, 194, 240, 12);
+    x.fillRect(116, 216, 200, 12);
+    x.fillStyle = '#ff7e5f'; roundRectPath(x, 116, 240, 90, 24, 12); x.fill();
+    return c;
+  }
+
+  /* 设置持久化（localStorage，与插件同字段名 scSettings） */
+  function loadSettings() {
+    try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('scSettings') || '{}')); }
+    catch (e) { return Object.assign({}, DEFAULTS); }
+  }
+  function saveSettings() { try { localStorage.setItem('scSettings', JSON.stringify(set)); } catch (e) {} }
+  function getGifMaxSide() {
+    const n = Number(set.gifMaxSide);
+    return [1920, 1280, 960].includes(n) ? n : 0;
+  }
+
+  function applyDock() { if (histEl) histEl.setAttribute('data-dock', set.dock || 'left'); }
+
+  function renderSetPreview() {
+    const pv = document.getElementById('setPv'); if (!pv) return;
+    const out = compose(makeShot(), set);
+    pv.width = out.width; pv.height = out.height;
+    pv.getContext('2d').drawImage(out, 0, 0);
+    const tip = document.getElementById('setPvTip');
+    if (tip) tip.textContent = set.bgMode === 'random' ? '随机模式（每次截图生成全新撞色网格）' : `默认背景：${MESH[set.bgIndex % MESH.length].n}`;
+  }
+
+  function syncSettings() {
+    const sw = document.getElementById('setSwatches'); if (!sw) return;
+    [...sw.children].forEach((el, i) => el.classList.toggle('sel', set.bgMode === 'fixed' && set.bgIndex === i));
+    document.getElementById('setRandom').checked = set.bgMode === 'random';
+    [...document.getElementById('setGifQuality').children].forEach(b => b.classList.toggle('on', Number(b.dataset.v) === getGifMaxSide()));
+    [...document.getElementById('setBorder').children].forEach(b => b.classList.toggle('on', b.dataset.v === set.border));
+    [...document.getElementById('setRadius').children].forEach(b => b.classList.toggle('on', b.dataset.v === set.radius));
+    [...document.getElementById('setDock').children].forEach(b => b.classList.toggle('on', b.dataset.v === set.dock));
+    const pads = getPadding({ width: 440, height: 280 }, set);
+    document.querySelectorAll('#setPadding input').forEach(input => { input.value = pads[input.dataset.side]; });
+    const padAuto = document.getElementById('setPadAuto');
+    padAuto.disabled = !set.padding;
+    padAuto.textContent = set.padding ? '恢复自动边距' : '当前为自动边距';
+    renderSetPreview();
+    applyDock();
+  }
+
+  function buildSettings() {
+    const sw = document.getElementById('setSwatches');
+    MESH.forEach((g, i) => {
+      const d = document.createElement('div');
+      d.className = 'sw'; d.style.background = meshCss(g);
+      d.innerHTML = `<span class="nm">${g.n}</span>`;
+      d.onclick = () => { set.bgMode = 'fixed'; set.bgIndex = i; syncSettings(); saveSettings(); };
+      sw.appendChild(d);
+    });
+    document.getElementById('setRandom').onchange = e => { set.bgMode = e.target.checked ? 'random' : 'fixed'; syncSettings(); saveSettings(); };
+    document.getElementById('setGifQuality').onclick = e => { const b = e.target.closest('button'); if (b) { set.gifMaxSide = Number(b.dataset.v); syncSettings(); saveSettings(); } };
+    document.getElementById('setBorder').onclick = e => { const b = e.target.closest('button'); if (b) { set.border = b.dataset.v; syncSettings(); saveSettings(); } };
+    document.getElementById('setRadius').onclick = e => { const b = e.target.closest('button'); if (b) { set.radius = b.dataset.v; syncSettings(); saveSettings(); } };
+    document.getElementById('setDock').onclick = e => { const b = e.target.closest('button'); if (b) { set.dock = b.dataset.v; syncSettings(); saveSettings(); } };
+    document.getElementById('setPadding').onchange = e => {
+      const input = e.target.closest('input[data-side]'); if (!input) return;
+      const pads = getPadding({ width: 440, height: 280 }, set);
+      set.padding = { top: pads.top, right: pads.right, bottom: pads.bottom, left: pads.left };
+      set.padding[input.dataset.side] = clampPad(input.value);
+      syncSettings(); saveSettings();
+    };
+    document.getElementById('setPadAuto').onclick = () => { set.padding = null; syncSettings(); saveSettings(); };
+    const mask = document.getElementById('setMask');
+    const closeS = () => mask.classList.remove('open');
+    document.getElementById('btnSet').onclick = () => { mask.classList.add('open'); syncSettings(); };
+    document.getElementById('setClose').onclick = closeS;
+    mask.onclick = e => { if (e.target === mask) closeS(); };
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && mask.classList.contains('open')) closeS(); });
+    setInterval(() => { if (set.bgMode === 'random' && mask.classList.contains('open')) renderSetPreview(); }, 1600);
+  }
+
+  /* ==================== 浏览器插件安装 ==================== */
+  function getInstallGuide() {
+    const ua = navigator.userAgent;
+    if (/Android|iPhone|iPad|iPod/i.test(ua)) return {
+      supported: false, name: '移动浏览器', address: '',
+      steps: ['手机和平板浏览器通常不支持加载此桌面扩展。', '请在电脑端使用 Chrome 或 Edge 打开本页面，再点击安装按钮。'],
+      note: '当前未下载安装包，因为移动端无法完成开发者模式加载。'
+    };
+    const chromium = (name, address) => ({
+      supported: true, name, address,
+      steps: ['找到已下载的 ZIP 安装包并完整解压。', `在 ${name} 地址栏输入 ${address} 并回车。`, '开启“开发者模式”，点击“加载已解压的扩展程序”。', '选择解压后的 extension 文件夹；安装后可将截图助手固定到工具栏。'],
+      note: '受浏览器安全限制，网页不能静默安装本地插件；加载时需要用户在扩展程序页手动确认。'
+    });
+    if (/Edg\//.test(ua)) return chromium('Edge', 'edge://extensions');
+    if (/OPR\//.test(ua)) return chromium('Opera', 'opera://extensions');
+    if (/Firefox\//.test(ua)) return {
+      supported: true, name: 'Firefox', address: 'about:debugging#/runtime/this-firefox',
+      steps: ['找到已下载的 ZIP 安装包并完整解压。', '在 Firefox 地址栏输入 about:debugging#/runtime/this-firefox 并回车。', '点击“临时载入附加组件”，选择 extension 文件夹中的 manifest.json。', '临时插件会在浏览器重启后移除；如需长期使用，建议安装 Chrome 或 Edge 版本。'],
+      note: 'Firefox 使用临时加载方式；未签名的本地插件不能通过网页直接永久安装。'
+    };
+    if (/Chrome\//.test(ua) || /Chromium\//.test(ua)) return chromium('Chrome', 'chrome://extensions');
+    if (/Safari\//.test(ua)) return {
+      supported: false, name: 'Safari', address: '',
+      steps: ['当前插件基于 Chromium Manifest V3 构建，Safari 无法直接加载。', '请使用桌面版 Chrome 或 Edge 打开本页面后安装。'],
+      note: '当前未下载安装包，避免下载无法使用的文件。'
+    };
+    return {
+      supported: false, name: '当前浏览器', address: '',
+      steps: ['暂时无法确认当前浏览器是否支持 Chromium Manifest V3 扩展。', '建议使用桌面版 Chrome 或 Edge 打开本页面后安装。'],
+      note: '如确认当前浏览器支持加载已解压的 Chromium 扩展，可使用 Chrome 打开后下载安装包。'
+    };
+  }
+
+  function downloadExtensionPackage() {
+    const a = document.createElement('a');
+    a.href = 'screen-capture-extension.zip'; a.download = 'screen-capture-extension.zip';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  async function copyInstallAddress(address) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(address);
+      else {
+        const input = document.createElement('textarea');
+        input.value = address; input.style.cssText = 'position:fixed;left:-9999px;top:0';
+        document.body.appendChild(input); input.select();
+        const copied = document.execCommand('copy'); input.remove();
+        if (!copied) throw new Error('copy failed');
+      }
+      toast('扩展程序页地址已复制');
+    } catch (e) { toast('复制失败，请选中地址后手动复制'); }
+  }
+
+  function initExtensionInstaller() {
+    const guide = getInstallGuide();
+    const mask = document.getElementById('installMask');
+    const openButton = document.getElementById('btnInstallExt');
+    document.getElementById('installBrowser').textContent = guide.supported
+      ? `${guide.name} · 点击下载并查看安装步骤`
+      : `${guide.name} · 查看安装兼容性`;
+    const close = () => mask.classList.remove('open');
+    openButton.onclick = () => {
+      document.getElementById('installTitle').textContent = `在 ${guide.name} 中安装插件`;
+      document.getElementById('installLead').textContent = guide.supported
+        ? `已识别为 ${guide.name}，安装包已开始下载。解压后按以下步骤操作。`
+        : `已识别为 ${guide.name}，请查看以下兼容性说明。`;
+      document.getElementById('installSteps').innerHTML = guide.steps.map((step, i) => `<div class="install-step"><span class="install-num">${i + 1}</span><span>${step}</span></div>`).join('');
+      document.getElementById('installAddress').value = guide.address;
+      document.getElementById('installAddressRow').style.display = guide.address ? 'flex' : 'none';
+      document.getElementById('installDownload').style.display = guide.supported ? '' : 'none';
+      document.getElementById('installLimit').textContent = guide.note;
+      mask.classList.add('open');
+      if (guide.supported) downloadExtensionPackage();
+    };
+    document.getElementById('installClose').onclick = close;
+    document.getElementById('installOk').onclick = close;
+    document.getElementById('installCopy').onclick = () => copyInstallAddress(guide.address);
+    mask.onclick = e => { if (e.target === mask) close(); };
+    window.addEventListener('keydown', e => { if (e.key === 'Escape' && mask.classList.contains('open')) close(); });
+  }
+
+  /* ==================== 通用工具 ==================== */
+  function injectUiStyles() {
+    if (document.getElementById('sc-cap-styles')) return;
+    const s = document.createElement('style');
+    s.id = 'sc-cap-styles';
+    s.textContent = `
+      @keyframes sc-pop { from { opacity:0; transform:translate(-50%,12px); } to { opacity:1; transform:translate(-50%,0); } }
+      @keyframes sc-pulse { 0%,100% { opacity:1; } 50% { opacity:.2; } }
+      @keyframes sc-count-pop { from { opacity:.25; transform:scale(.72); } to { opacity:1; transform:scale(1); } }
+      .sc-dot { color:#ff5a45; animation:sc-pulse 1s ease-in-out infinite; margin-right:6px; }
+      .sc-countdown { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; min-width:190px; padding:26px 34px 22px; border-radius:24px; background:rgba(255,255,255,.94); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); border:1px solid rgba(255,255,255,.95); box-shadow:0 24px 70px rgba(51,65,85,.24),inset 0 1px 0 #fff; color:#526177; pointer-events:none; }
+      .sc-countdown strong { color:#3767e8; font:750 76px/1 system-ui,"Microsoft YaHei",sans-serif; letter-spacing:-4px; text-indent:-4px; animation:sc-count-pop .35s ease-out; }
+      .sc-countdown span { margin-top:12px; color:#334155; font-size:14px; font-weight:700; }
+      .sc-countdown small { margin-top:5px; color:#94a3b8; font-size:11px; }
+      .sc-live-dot { width:8px; height:8px; border-radius:50%; background:#3b82f6; box-shadow:0 0 0 3px #dbeafe; animation:sc-pulse 1.2s ease-in-out infinite; flex:none; }
+      .sc-capture-tip { position:absolute; left:50%; top:18px; transform:translateX(-50%); display:flex; align-items:center; gap:12px; max-width:calc(100vw - 28px); padding:10px 12px 10px 10px; border-radius:17px; background:rgba(255,255,255,.96); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); color:#475569; border:1px solid #dfe7f2; box-shadow:0 16px 42px rgba(51,65,85,.18),inset 0 1px 0 #fff; font:12px/1.4 system-ui,"Microsoft YaHei",sans-serif; white-space:nowrap; pointer-events:none; user-select:none; }
+      .sc-tip-icon { width:38px; height:38px; flex:none; display:grid; place-items:center; border-radius:12px; color:#3767e8; background:linear-gradient(135deg,#e8f1ff,#eeebff); border:1px solid #dce7fb; }
+      .sc-tip-icon svg { width:20px; height:20px; }
+      .sc-tip-copy { display:flex; flex-direction:column; gap:2px; }
+      .sc-tip-copy strong { color:#273449; font-size:13px; font-weight:750; }
+      .sc-tip-copy span { color:#8492a6; font-size:11px; }
+      .sc-tip-separator { width:1px; height:28px; flex:none; background:#e4eaf3; }
+      .sc-tip-steps { display:flex; align-items:center; gap:7px; }
+      .sc-tip-step { display:inline-flex; align-items:center; gap:5px; color:#526177; font-weight:600; }
+      .sc-tip-step b { width:19px; height:19px; display:grid; place-items:center; border-radius:6px; color:#3767e8; background:#edf3ff; font-size:10px; font-weight:750; }
+      .sc-tip-steps i { color:#a5b2c4; font-style:normal; }
+      .sc-capture-tip kbd { display:inline-flex; align-items:center; gap:6px; padding:5px 8px 5px 5px; border-radius:9px; color:#8492a6; background:#f8fafc; border:1px solid #e1e8f1; font:11px/1.4 system-ui,"Microsoft YaHei",sans-serif; box-shadow:none; }
+      .sc-capture-tip kbd strong { padding:2px 6px; border-radius:5px; color:#526177; background:#fff; border:1px solid #dbe4ef; box-shadow:0 1px 2px rgba(51,65,85,.08); font-size:10px; }
+      @media (max-width:760px) { .sc-tip-copy span { display:none; } .sc-capture-tip { gap:8px; } .sc-tip-steps { gap:5px; } }
+      @media (max-width:620px) { .sc-tip-copy,.sc-tip-separator { display:none; } .sc-tip-step b { display:none; } }
+    `;
+    if (document.head) document.head.appendChild(s);
+  }
+
+  function ts() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+  }
+
+  function toast(msg) {
+    const t = document.createElement('div');
+    t.textContent = msg;
+    t.style.cssText = `position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:rgba(255,255,255,.97);backdrop-filter:blur(16px);color:#334155;padding:11px 22px;border-radius:14px;border:1px solid #dbe6f5;z-index:${Z + 1};font:13px/1.6 system-ui,"Microsoft YaHei",sans-serif;box-shadow:0 14px 40px rgba(51,65,85,.18);pointer-events:none;animation:sc-pop .25s ease-out;`;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 4000);
+  }
+
+  /* ==================== 截图与动图历史（交互与插件一致） ==================== */
+  const history = [];
+  let histEl = null;
+  const HIST_ICONS = {
+    camera: '<path d="M864 248H728l-32.4-90.8a32.07 32.07 0 00-30.2-21.2H358.6c-13.5 0-25.6 8.5-30.1 21.2L296 248H160c-44.2 0-80 35.8-80 80v456c0 44.2 35.8 80 80 80h704c44.2 0 80-35.8 80-80V328c0-44.2-35.8-80-80-80zm8 536c0 4.4-3.6 8-8 8H160c-4.4 0-8-3.6-8-8V328c0-4.4 3.6-8 8-8h186.7l17.1-47.8 22.9-64.2h250.5l22.9 64.2 17.1 47.8H864c4.4 0 8 3.6 8 8v456zM512 384c-88.4 0-160 71.6-160 160s71.6 160 160 160 160-71.6 160-160-71.6-160-160-160zm0 256c-53 0-96-43-96-96s43-96 96-96 96 43 96 96-43 96-96 96z"/>',
+    delete: '<path d="M360 184h-8c4.4 0 8-3.6 8-8v8h304v-8c0 4.4 3.6 8 8 8h-8v72h72v-80c0-35.3-28.7-64-64-64H352c-35.3 0-64 28.7-64 64v80h72v-72zm504 72H160c-17.7 0-32 14.3-32 32v32c0 4.4 3.6 8 8 8h60.4l24.7 523c1.6 34.1 29.8 61 63.9 61h454c34.2 0 62.3-26.8 63.9-61l24.7-523H888c4.4 0 8-3.6 8-8v-32c0-17.7-14.3-32-32-32zM731.3 840H292.7l-24.2-512h487l-24.2 512z"/>',
+    close: '<path d="M799.86 166.31l57.69 57.7L569.93 512l287.7 287.7-57.7 57.69L512 569.93 224.3 857.39l-57.69-57.7L454.07 512 166.61 224.3l57.69-57.69L512 454.07z"/>',
+    download: '<path d="M505.7 661a8 8 0 0 0 12.6 0l112-141.7c4.1-5.2.4-12.9-6.3-12.9h-74.1V168c0-4.4-3.6-8-8-8h-60c-4.4 0-8 3.6-8 8v338.3H400c-6.7 0-10.4 7.7-6.3 12.9l112 141.8zM878 626h-60c-4.4 0-8 3.6-8 8v154H214V634c0-4.4-3.6-8-8-8h-60c-4.4 0-8 3.6-8 8v198c0 17.7 14.3 32 32 32h684c17.7 0 32-14.3 32-32V634c0-4.4-3.6-8-8-8z"/>',
+    picture: '<path d="M928 160H96c-17.7 0-32 14.3-32 32v640c0 17.7 14.3 32 32 32h832c17.7 0 32-14.3 32-32V192c0-17.7-14.3-32-32-32zm-40 632H136v-39.9l138.5-164.3 150.1 178L658.1 489 888 761.6V792zm0-129.8L664.2 396.8c-3.2-3.8-9-3.8-12.2 0L424.6 666.4l-144-170.7c-3.2-3.8-9-3.8-12.2 0L136 652.7V232h752v430.2zM304 456a88 88 0 100-176 88 88 0 000 176z"/>',
+    clock: '<path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64zm0 820c-205.4 0-372-166.6-372-372s166.6-372 372-372 372 166.6 372 372-166.6 372-372 372z"/><path d="M686.7 638.6L544.1 535.5V288c0-4.4-3.6-8-8-8H488c-4.4 0-8 3.6-8 8v275.4c0 2.6 1.2 5 3.3 6.5l165.4 120.6c3.6 2.6 8.6 1.8 11.2-1.7l28.6-39c2.6-3.7 1.8-8.7-1.8-11.2z"/>'
+  };
+  const histIc = (n, s = 16) => `<svg viewBox="0 0 1024 1024" width="${s}" height="${s}" fill="currentColor" style="vertical-align:-.125em;flex:none">${HIST_ICONS[n]}</svg>`;
+  const gearIc = (s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="currentColor" style="vertical-align:-.125em;flex:none"><path d="M19.14 12.94c.04-.3.06-.61.06-.94l2.03-1.58-1.92-3.32-2.39.96a7.4 7.4 0 00-1.62-.94l-.36-2.54h-3.84l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96-1.92 3.32 2.03 1.58a7.3 7.3 0 000 1.88l-2.03 1.58 1.92 3.32 2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54h3.84l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96 1.92-3.32-2.01-1.58c.05-.3.07-.61.07-.94zM12 15.6a3.6 3.6 0 110-7.2 3.6 3.6 0 010 7.2z"/></svg>`;
+
+  function fmtSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; }
+  function hm() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+  function downloadItem(h) {
+    const ext = h.kind === 'gif' ? 'gif' : 'png';
+    const fallback = ext === 'gif' ? '动图' : '截图';
+    let base = (h.title || h.name || fallback).replace(/[\\/:*?"<>|]/g, '_').trim() || fallback;
+    base = base.replace(/\.(png|gif)$/i, '');
+    const a = document.createElement('a');
+    a.href = h.url;
+    a.download = base + '.' + ext;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  function updateDlAll() {
+    const el = histEl && histEl.querySelector('.dlall'); if (!el) return;
+    const n = history.filter(h => h.sel).length;
+    el.querySelector('.badge').textContent = n;
+    el.classList.toggle('has', n > 0);
+  }
+
+  function buildHistory() {
+    if (histEl) return;
+    histEl = document.createElement('div');
+    histEl.className = 'sc-hist';
+    histEl.innerHTML = `<div class="hist-head"><span class="hist-logo"><img class="hist-logo-img" src="extension/icons/icon128.png" alt="">截图助手</span><span class="hist-spacer"></span><button type="button" class="hist-btn set" title="截图与录制设置">${gearIc(16)}</button><button type="button" class="hist-btn dlall" title="下载所选（先在条目左侧勾选）">${histIc('download', 15)}<span class="badge">0</span></button><button type="button" class="hist-btn clr" title="清空历史">${histIc('delete', 15)}</button></div><div class="list"></div>`;
+    histEl.setAttribute('data-dock', set.dock || 'left');
+    document.body.appendChild(histEl);
+    histEl.querySelector('.clr').onclick = clearHist;
+    histEl.querySelector('.set').onclick = () => { document.getElementById('setMask').classList.add('open'); syncSettings(); };
+    histEl.querySelector('.dlall').onclick = () => {
+      const sel = history.filter(h => h.sel);
+      if (!sel.length) { toast('请先在记录左侧勾选要下载的截图或动图'); return; }
+      sel.forEach((h, i) => setTimeout(() => downloadItem(h), i * 350));
+      toast(`开始下载 ${sel.length} 条记录`);
+    };
+    renderHist();
+  }
+
+  function clearHist() {
+    history.forEach(h => URL.revokeObjectURL(h.url));
+    history.length = 0;
+    renderHist();
+  }
+
+  function addHistory(blob, kind) {
+    const name = (kind === 'png' ? '截图_' : '动图_') + ts() + '.' + kind;
+    const label = kind === 'gif' ? '动图' : '截图';
+    const item = { blob, name, kind, size: blob.size, time: hm(), url: URL.createObjectURL(blob), title: label + ' ' + (history.length + 1), sel: false, width: 0, height: 0 };
+    history.unshift(item);
+    renderHist();
+    histEl.querySelector('.list').scrollTop = 0;
+    const img = new Image();
+    img.onload = () => {
+      if (!history.includes(item)) return;
+      item.width = img.naturalWidth; item.height = img.naturalHeight;
+      renderHist();
+    };
+    img.src = item.url;
+  }
+
+  function renderHist() {
+    if (!histEl) return;
+    const list = histEl.querySelector('.list');
+    if (!history.length) {
+      list.innerHTML = `<div class="sc-empty"><span class="e-ico">${histIc('picture', 34)}</span>还没有截图或动图<br>点页面按钮开始</div>`;
+      updateDlAll();
+      return;
+    }
+    list.innerHTML = '';
+    history.forEach((h, i) => {
+      const d = document.createElement('div');
+      d.className = 'sc-item' + (h.sel ? ' checked' : '');
+      d.innerHTML = `<span class="chk" title="勾选 / 取消"></span><span class="thumb"><img src="${h.url}" alt="${h.kind === 'gif' ? '动图' : '截图'}缩略图" title="点击全屏预览"></span><div class="info"><span class="title" contenteditable="true" title="点击编辑标题"></span><span class="meta"><span class="meta-main">${histIc('clock', 12)}${h.time}<span class="sep">·</span>${fmtSize(h.size)}</span><span class="dims">${h.width && h.height ? `${h.width}×${h.height} px` : '读取尺寸…'}</span></span><span class="ops"><span class="dl" title="下载">${histIc('download', 13)}下载</span><span class="del" title="删除">${histIc('close', 13)}</span></span></div>`;
+      d.querySelector('img').onclick = () => {
+        const lb = document.createElement('div');
+        lb.className = 'sc-lightbox';
+        lb.innerHTML = `<img src="${h.url}" alt="全屏预览">`;
+        lb.onclick = () => lb.remove();
+        document.body.appendChild(lb);
+      };
+      const te = d.querySelector('.title');
+      te.textContent = h.title || '';
+      te.addEventListener('blur', () => { h.title = te.textContent.replace(/\s+/g, ' ').trim(); te.textContent = h.title; });
+      te.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); te.blur(); } });
+      d.querySelector('.chk').onclick = () => { h.sel = !h.sel; d.classList.toggle('checked', h.sel); updateDlAll(); };
+      d.querySelector('.dl').onclick = () => downloadItem(h);
+      d.querySelector('.del').onclick = () => { URL.revokeObjectURL(h.url); history.splice(i, 1); renderHist(); };
+      list.appendChild(d);
+    });
+    updateDlAll();
+  }
+
+  /* ==================== 开始屏幕捕获 ==================== */
+  async function startCapture(mode, gifMode) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      alert('当前浏览器不支持屏幕捕获 API(getDisplayMedia)，请使用 Chrome / Edge。');
+      return;
+    }
+    if (panel) panel.style.display = 'none';
+    try {
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 30 } },
+        audio: false
+      });
+    } catch (e) {
+      if (panel) panel.style.display = '';
+      // 用户主动取消不提示，其他错误（如环境不支持）必须告知
+      if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') {
+        alert('屏幕捕获失败：' + (e.name || '') + ' ' + (e.message || ''));
+      }
+      return;
+    }
+    openSelector(mode, gifMode);
+  }
+
+  /* 控制条通用胶囊按钮 */
+  function mkBtn(bar, text, kind, fn) {
+    const b = document.createElement('button');
+    b.textContent = text;
+    const skins = {
+      rec:   'background:linear-gradient(180deg,#ff7a66,#e8452f);color:#fff;box-shadow:0 6px 18px rgba(232,69,47,.4),inset 0 1px 0 rgba(255,255,255,.35);',
+      save:  'background:linear-gradient(135deg,#3478f6,#5b5bd6);color:#fff;border:1px solid transparent;box-shadow:0 6px 16px rgba(55,103,232,.22);',
+      ghost: 'background:#f1f5f9;color:#475569;border:1px solid #dbe4ef;'
+    };
+    b.style.cssText = `border:0;border-radius:999px;padding:8px 18px;cursor:pointer;font:600 13px/1.4 system-ui,"Microsoft YaHei",sans-serif;transition:transform .15s,filter .15s;${skins[kind] || skins.ghost}`;
+    b.onmouseenter = () => { b.style.transform = 'translateY(-1px)'; b.style.filter = 'brightness(1.07)'; };
+    b.onmouseleave = () => { b.style.transform = ''; b.style.filter = ''; };
+    b.onclick = fn;
+    bar.appendChild(b);
+    return b;
+  }
+
+  /* ==================== 选区交互 ==================== */
+  function openSelector(mode, gifMode) {
+    const fullFrame = mode === 'gif' && gifMode === 'full';   // 全屏录制：跳过框选，直接取整帧
+    const video = document.createElement('video');
+    video.muted = true; video.autoplay = true; video.playsInline = true;
+    video.srcObject = stream;
+    video.play().catch(() => {});
+    videoEl = video;
+
+    ov = document.createElement('div');
+    ov.style.cssText = `position:fixed;inset:0;z-index:${Z};background:rgba(241,245,249,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:${fullFrame ? 'default' : 'crosshair'};user-select:none;overflow:hidden;font-family:system-ui,"Microsoft YaHei",sans-serif;margin:0;padding:0;`;
+
+    const stage = document.createElement('div');
+    stage.style.cssText = 'position:absolute;border-radius:20px;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.95),0 30px 80px rgba(71,85,105,.24),0 0 0 6px rgba(55,103,232,.08);';
+    video.style.cssText = 'width:100%;height:100%;display:block;';
+    stage.appendChild(video);
+
+    const sel = document.createElement('div');
+    sel.style.cssText = 'position:absolute;display:none;border:2px solid #3767e8;border-radius:10px;background:rgba(55,103,232,.09);pointer-events:none;box-sizing:border-box;box-shadow:0 0 20px rgba(55,103,232,.3),inset 0 0 14px rgba(55,103,232,.08);';
+    stage.appendChild(sel);
+
+    // 镜像标识：告知用户这是被共享屏幕的实时镜像（取帧自 video 元素，不会入录）
+    const badge = document.createElement('div');
+    badge.style.cssText = 'position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);color:#475569;padding:6px 14px;border-radius:999px;border:1px solid #dbe6f5;font-size:12px;font-weight:600;pointer-events:none;box-shadow:0 6px 20px rgba(51,65,85,.14);z-index:5;white-space:nowrap;';
+    badge.innerHTML = '<span class="sc-live-dot"></span>🪞 实时镜像 · 源自被共享的屏幕';
+    stage.appendChild(badge);
+
+    const tip = document.createElement('div');
+    tip.setAttribute('data-ui', '1');
+    tip.className = 'sc-capture-tip';
+    const tipTitle = fullFrame ? '全屏录制' : mode === 'png' ? '区域截图' : '区域录制';
+    const tipDesc = fullFrame ? '3 秒倒计时后自动录制整个共享画面' : mode === 'png' ? '共享保持，可连续截取' : '框选需要录制的画面区域';
+    const tipIcon = fullFrame
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>'
+      : mode === 'png'
+        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>'
+        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></svg>';
+    const tipSteps = fullFrame
+      ? '<span class="sc-tip-step"><b>1</b>3 秒倒计时</span><i>→</i><span class="sc-tip-step"><b>2</b>自动录制</span><i>→</i><span class="sc-tip-step"><b>3</b>停止并保存</span>'
+      : mode === 'png'
+        ? '<span class="sc-tip-step"><b>1</b>拖拽框选</span><i>→</i><span class="sc-tip-step"><b>2</b>自动保存</span>'
+        : '<span class="sc-tip-step"><b>1</b>拖拽框选</span><i>→</i><span class="sc-tip-step"><b>2</b>开始录制</span><i>→</i><span class="sc-tip-step"><b>3</b>停止并保存</span>';
+    tip.innerHTML = `<span class="sc-tip-icon">${tipIcon}</span><span class="sc-tip-copy"><strong>${tipTitle}</strong><span>${tipDesc}</span></span><span class="sc-tip-separator"></span><span class="sc-tip-steps">${tipSteps}</span><kbd><strong>Esc</strong>${mode === 'png' ? '结束' : '取消'}</kbd>`;
+
+    const bar = document.createElement('div');
+    bar.setAttribute('data-ui', '1');
+    bar.title = '控制条若与选区重叠会被录入画面';
+    bar.style.cssText = 'position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:none;gap:10px;align-items:center;background:rgba(255,255,255,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);color:#475569;padding:10px 16px;border-radius:16px;border:1px solid #dfe7f2;box-shadow:0 18px 46px rgba(51,65,85,.2);font-size:13px;cursor:default;white-space:nowrap;';
+
+    ov.appendChild(stage); ov.appendChild(tip); ov.appendChild(bar);  // sel 留在 stage 内，避免被移走后定位错乱
+    document.documentElement.appendChild(ov);
+
+    const layout = () => {
+      const vw = video.videoWidth  || window.innerWidth;
+      const vh = video.videoHeight || window.innerHeight;
+      // 只占页面中间区域，四周留出间距（上下略大，给提示条/控制条留空间）
+      const mx = Math.round(window.innerWidth * 0.06);
+      const my = Math.round(window.innerHeight * 0.09);
+      const s = Math.min(1, (window.innerWidth - mx * 2) / vw, (window.innerHeight - my * 2) / vh); // 不放大，按实际像素比例显示
+      const w = Math.round(vw * s), h = Math.round(vh * s);
+      stage.style.left = ((window.innerWidth - w) / 2) + 'px';
+      stage.style.top = ((window.innerHeight - h) / 2) + 'px';
+      stage.style.width = w + 'px';
+      stage.style.height = h + 'px';
+    };
+    layout();
+    video.addEventListener('loadedmetadata', layout);
+    window.addEventListener('resize', layout);
+    cleanups.push(() => window.removeEventListener('resize', layout));
+
+    // 全屏录制：无需框选，元数据就绪后直接以整帧区域进入录制控制
+    if (fullFrame) {
+      const goFull = () => {
+        if (!ov || !stream || videoEl !== video) return;
+        const vw = video.videoWidth, vh = video.videoHeight;
+        if (!vw || !vh) { setTimeout(goFull, 80); return; }
+        showGifControls({ x: 0, y: 0, w: vw, h: vh }, bar, tip, sel, true);
+      };
+      if (video.readyState >= 1 && video.videoWidth) goFull();
+      else video.addEventListener('loadedmetadata', goFull);
+    }
+
+    const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+    let drag = null;
+
+    const updateSel = () => {
+      const st = stage.getBoundingClientRect();
+      const x1 = clamp(Math.min(drag.x0, drag.x1), st.left, st.right);
+      const y1 = clamp(Math.min(drag.y0, drag.y1), st.top, st.bottom);
+      const x2 = clamp(Math.max(drag.x0, drag.x1), st.left, st.right);
+      const y2 = clamp(Math.max(drag.y0, drag.y1), st.top, st.bottom);
+      sel.style.left = (x1 - st.left) + 'px';
+      sel.style.top = (y1 - st.top) + 'px';
+      sel.style.width = (x2 - x1) + 'px';
+      sel.style.height = (y2 - y1) + 'px';
+      const k = (video.videoWidth || st.width) / Math.max(1, st.width);
+      return {
+        x: Math.round((x1 - st.left) * k),
+        y: Math.round((y1 - st.top) * k),
+        w: Math.round((x2 - x1) * k),
+        h: Math.round((y2 - y1) * k)
+      };
+    };
+
+    ov.addEventListener('mousedown', e => {
+      if (fullFrame) return;
+      if (e.button !== 0 || e.target.closest('[data-ui]')) return;
+      drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY };
+      sel.style.display = 'block';
+      updateSel();
+      e.preventDefault();
+    });
+    const mm = e => { if (drag) { drag.x1 = e.clientX; drag.y1 = e.clientY; updateSel(); } };
+    const mu = e => {
+      if (!drag) return;
+      drag.x1 = e.clientX; drag.y1 = e.clientY;
+      const region = updateSel();
+      drag = null;
+      if (region.w < 8 || region.h < 8) { sel.style.display = 'none'; return; }
+      if (mode === 'png') grabPng(region, bar, tip); else showGifControls(region, bar, tip, sel);
+    };
+    window.addEventListener('mousemove', mm);
+    window.addEventListener('mouseup', mu);
+    cleanups.push(() => { window.removeEventListener('mousemove', mm); window.removeEventListener('mouseup', mu); });
+
+    onKey = e => { if (e.key === 'Escape') finish(); };
+    window.addEventListener('keydown', onKey);
+    const track = stream.getVideoTracks()[0];
+    // 用户点浏览器“停止共享”时：若正在录制则自动保存已录部分
+    const autoSaveOnShareEnd = () => finish(true);
+    if (track) track.addEventListener('ended', autoSaveOnShareEnd);
+    stream.addEventListener('inactive', autoSaveOnShareEnd);
+  }
+
+  /* ==================== 静态截图 PNG（共享保持，可连续截取） ==================== */
+  function grabPng(region, bar, tip) {
+    const shot = () => {
+      const c = document.createElement('canvas');
+      c.width = region.w; c.height = region.h;
+      c.getContext('2d').drawImage(videoEl, region.x, region.y, region.w, region.h, 0, 0, region.w, region.h);
+      // 按设置合成网格渐变衬底（边框 / 圆角），与插件一致；GIF 不加衬底
+      compose(c, set).toBlob(b => {
+        if (!b) alert('截图失败');
+        else { addHistory(b, 'png'); toast('🖼️ 已存入历史，可继续框选下一张'); }
+      }, 'image/png');
+    };
+    shot();
+    tip.style.display = 'none';
+    bar.style.display = 'flex';
+    bar.textContent = '';
+    const st = document.createElement('span');
+    st.textContent = '共享保持中 · 拖拽可继续截取';
+    bar.appendChild(st);
+    mkBtn(bar, '🔁 再截同一区域', 'save', shot);
+    mkBtn(bar, '✕ 结束共享', 'ghost', () => finish());
+  }
+
+  /* ==================== 动图录制 GIF ==================== */
+  function showGifControls(region, bar, tip, sel, autoStart = false) {
+    bar.style.display = 'flex';
+    tip.style.display = 'none';
+    bar.textContent = '';
+
+    const status = document.createElement('span');
+    const isFull = region.w >= (videoEl.videoWidth || region.w) && region.h >= (videoEl.videoHeight || region.h);
+    status.textContent = `${isFull ? '全屏' : '选区'} ${region.w}×${region.h}px`;
+    bar.appendChild(status);
+
+    function startRecording() {
+      if (!ov || !stream || gifEnc || recTimer) return;
+      const maxSide = getGifMaxSide();
+      const scale = maxSide > 0 ? Math.min(1, maxSide / Math.max(region.w, region.h)) : 1;
+      const ow = Math.max(2, Math.round(region.w * scale));
+      const oh = Math.max(2, Math.round(region.h * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = ow; canvas.height = oh;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const enc = new GifEncoder(ow, oh);
+      gifEnc = enc; gifFrames = 0;
+
+      bar.textContent = '';
+      const st2 = document.createElement('span');
+      bar.appendChild(st2);
+      mkBtn(bar, '停止并保存', 'save', stop);
+      mkBtn(bar, '放弃', 'ghost', () => finish());
+
+      const t0 = Date.now();
+      let frames = 0;
+      const iv = 1000 / FPS;
+      recTimer = setInterval(() => {
+        if (videoEl && videoEl.readyState >= 2) {
+          ctx.drawImage(videoEl, region.x, region.y, region.w, region.h, 0, 0, ow, oh);
+          enc.addFrame(ctx.getImageData(0, 0, ow, oh).data, iv);
+          frames++;
+          gifFrames = frames;
+        }
+        const sec = (Date.now() - t0) / 1000;
+        st2.innerHTML = '<span class="sc-dot">●</span>录制中 ' + sec.toFixed(1) + 's / ' + frames + ' 帧';
+        if (Date.now() - t0 > MAX_MS) stop();
+      }, iv);
+
+      function stop() {
+        if (recTimer) { clearInterval(recTimer); recTimer = null; }
+        gifEnc = null;
+        if (frames < 2) { alert('录制时间太短，请至少录制 1 秒'); finish(); return; }
+        bar.textContent = '正在生成 GIF…';
+        sel.style.display = 'none';
+        setTimeout(() => {
+          try {
+            addHistory(enc.finish(), 'gif');
+            toast('🎞 已存入历史，点 ⬇ 可下载');
+          } catch (e) {
+            alert('生成 GIF 失败：' + (e.message || e));
+          }
+          finish();
+        }, 30);
+      }
+    }
+
+    if (autoStart) {
+      const countdown = document.createElement('div');
+      countdown.className = 'sc-countdown';
+      countdown.setAttribute('data-ui', '1');
+      countdown.innerHTML = '<strong>3</strong><span>即将开始全屏录制</span><small>Esc 可取消</small>';
+      ov.appendChild(countdown);
+      const digit = countdown.querySelector('strong');
+      let remaining = 3, countdownTimer = null;
+      const clearCountdown = () => {
+        if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+        countdown.remove();
+      };
+      cleanups.push(clearCountdown);
+      status.textContent = '准备录制 · 3 秒';
+      countdownTimer = setInterval(() => {
+        if (!ov || !stream) { clearCountdown(); return; }
+        remaining--;
+        if (remaining > 0) {
+          digit.textContent = remaining;
+          digit.style.animation = 'none';
+          void digit.offsetWidth;
+          digit.style.animation = '';
+          status.textContent = `准备录制 · ${remaining} 秒`;
+        } else {
+          clearCountdown();
+          startRecording();
+        }
+      }, 1000);
+    } else {
+      mkBtn(bar, '开始录制', 'rec', startRecording);
+    }
+
+    mkBtn(bar, '取消', 'ghost', () => finish());
+  }
+
+  /* ==================== 收尾清理 ==================== */
+  function finish(saveIfRecording) {
+    // 误点浏览器“停止共享”时的补救：自动保存已录制的帧
+    if (saveIfRecording && gifEnc && gifFrames >= 2) {
+      try {
+        addHistory(gifEnc.finish(), 'gif');
+        toast('🎞 已自动存入历史（停止共享触发）');
+      }
+      catch (e) { alert('自动保存失败：' + (e.message || e)); }
+    } else if (saveIfRecording && gifEnc) {
+      toast('录制时间太短，未生成动图');
+    }
+    if (recTimer) { clearInterval(recTimer); recTimer = null; }
+    gifEnc = null; gifFrames = 0;
+    cleanups.splice(0).forEach(fn => { try { fn(); } catch (e) {} });
+    if (onKey) { window.removeEventListener('keydown', onKey); onKey = null; }
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    if (ov) { ov.remove(); ov = null; }
+    videoEl = null;
+    if (panel) panel.style.display = '';
+  }
+
+  /* ==================== 启动 ==================== */
+  injectUiStyles();
+  set = loadSettings();
+  buildHistory();
+  applyDock();
+  buildSettings();
+  initExtensionInstaller();
+  document.getElementById('btnPng').onclick = () => startCapture('png');
+  const gifMenu = document.getElementById('gifMenu');
+  document.getElementById('btnGif').onclick = e => { e.stopPropagation(); gifMenu.classList.toggle('open'); };
+  gifMenu.querySelectorAll('.gif-opt').forEach(o => o.onclick = () => { gifMenu.classList.remove('open'); startCapture('gif', o.dataset.mode); });
+  document.addEventListener('click', e => { if (!gifMenu.contains(e.target)) gifMenu.classList.remove('open'); });
+})();
+</script>
+</body>
+</html>
