@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>躲躲拳拳 · 扫码体验</title>
+<style>
+  :root {
+    --bg: #eef2f7;
+    --bg-soft: #ffffff;
+    --fg: #14202e;
+    --fg-dim: #5b6675;
+    --accent: #07a050;
+    --accent2: #0ea5c4;
+    --border: rgba(14, 165, 196, 0.22);
+    --radius: 18px;
+    --shadow: 0 18px 48px rgba(30, 60, 90, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    color: var(--fg);
+    font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+    line-height: 1.8;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(rgba(14, 165, 196, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(14, 165, 196, 0.06) 1px, transparent 1px),
+      radial-gradient(1000px 620px at 12% -12%, rgba(7, 193, 96, 0.20), transparent 60%),
+      radial-gradient(900px 560px at 92% -4%, rgba(14, 165, 196, 0.20), transparent 58%),
+      radial-gradient(1200px 720px at 50% 116%, rgba(99, 102, 241, 0.16), transparent 60%);
+    background-size: 46px 46px, 46px 46px, 100% 100%, 100% 100%, 100% 100%;
+    background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+  }
+  a { color: inherit; text-decoration: none; }
+
+  .card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 36px 32px 30px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 5px;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 0.5px;
+    color: var(--fg-dim);
+    margin-bottom: 22px;
+  }
+  .brand-logo { width: 26px; height: 26px; border-radius: 7px; box-shadow: 0 2px 10px rgba(14, 165, 196, 0.25); }
+  h1 {
+    font-size: 30px;
+    margin: 0 0 8px;
+    letter-spacing: 0.5px;
+    background: linear-gradient(100deg, #14202e 18%, var(--accent2) 55%, var(--accent) 92%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .tagline { color: var(--accent2); font-weight: 600; margin: 0 0 14px; font-size: 15px; }
+  .desc { color: var(--fg-dim); font-size: 14px; margin: 0 0 26px; }
+
+  .qr-wrap {
+    position: relative;
+    width: 240px;
+    height: 240px;
+    margin: 0 auto 18px;
+    border-radius: 16px;
+    background: #fff;
+    border: 1px dashed var(--border);
+    overflow: hidden;
+  }
+  .qr-wrap img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: none;
+  }
+  .qr-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--fg-dim);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .qr-placeholder span { font-size: 12px; font-weight: 400; opacity: 0.7; max-width: 200px; line-height: 1.6; }
+  .hint { color: var(--fg-dim); font-size: 13px; margin: 0 0 24px; }
+
+  .back {
+    display: inline-block;
+    font-size: 14px;
+    color: var(--accent2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 18px;
+    background: var(--bg);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .back:hover { border-color: rgba(14, 165, 196, 0.5); box-shadow: 0 8px 24px rgba(14, 165, 196, 0.14); }
+</style>
+</head>
+<body>
+  <main class="card">
+    <a class="brand" href="https://hackertodo.com/">
+      <svg class="brand-logo" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#2bd4ff"/>
+            <stop offset="100%" stop-color="#07c160"/>
+          </linearGradient>
+        </defs>
+        <rect width="64" height="64" rx="14" fill="#0b1220"/>
+        <g fill="url(#g)">
+          <circle cx="23" cy="26" r="8"/>
+          <circle cx="42" cy="40" r="8" opacity="0.85"/>
+        </g>
+        <path d="M23 26 L42 40" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round" opacity="0.6"/>
+      </svg>
+      <span>DoublePoint</span>
+    </a>
+
+    <h1>躲躲拳拳</h1>
+    <p class="tagline">微信小游戏 · 反应力挑战</p>
+    <p class="desc">看准红靶预警方向，向反方向点按闪避重拳。三档难度越打越快，看你能坚持多少秒。</p>
+
+    <div class="qr-wrap">
+      <img id="qr" src="mini-program.png" alt="躲躲拳拳 小程序码"
+           onload="this.style.display='block'; document.getElementById('qr-ph').style.display='none';"
+           onerror="this.style.display='none';">
+      <div id="qr-ph" class="qr-placeholder">
+        小程序码占位
+        <span>把小程序码保存为 mini-program.png，放到本页面同目录即可自动显示</span>
+      </div>
+    </div>
+
+    <p class="hint">微信扫一扫，体验「躲躲拳拳」</p>
+
+    <a class="back" href="https://hackertodo.com/">← 返回主页</a>
+  </main>
+</body>
+</html>

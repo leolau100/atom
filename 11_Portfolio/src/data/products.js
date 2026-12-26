@@ -1,7 +1,10 @@
 // 我的所有产品 / 项目
+// hidden: true 的条目保留数据但不在前台展示，便于随时恢复
 export const products = [
   {
     name: 'NiceWeChatFile',
+    type: '在线工具',
+    icon: 'markdown',
     tagline: '微信公众号 Markdown 编辑器',
     description:
       '写完 Markdown 一键生成微信兼容的内联样式 HTML，直接粘贴到公众号。内置 64 款主题，支持顶部/底部品牌模版，本地自动保存，亦可作 Chrome 插件使用。',
@@ -12,7 +15,36 @@ export const products = [
     published: '2026-06-23',
   },
   {
+    name: '未来技术观察',
+    type: '微信公众号',
+    icon: 'wechat',
+    tagline: '前沿技术观察',
+    description:
+      '聚焦 AI、开源、物联网与工控领域的一线技术观察与项目盘点，持续沉淀可检索、可落地的一手资料。',
+    url: 'https://hackertodo.com/mp/',
+    community: 'IOT',
+    github: '',
+    tags: ['微信公众号', '技术观察', '开源项目盘点'],
+    status: '已上线',
+    published: '2026-08-22',
+  },
+  {
+    name: '躲躲拳拳',
+    type: '微信小游戏',
+    icon: 'gamepad',
+    tagline: '反应力挑战',
+    description:
+      '看准红靶预警方向，向反方向点按即可闪避重拳。三档难度越打越快，积分里程碑、复活卡续命、好友排行，看你能坚持多少秒。',
+    url: 'https://mp.weixin.qq.com/s/bP5LUB_1NZv8WawRYTF3Jw',
+    community: 'GAME',
+    github: '',
+    tags: ['微信小游戏', 'Canvas', '反应力'],
+    status: '已上线',
+    published: '2026-12-17',
+  },
+  {
     name: 'Happy English',
+    type: '在线工具',
     tagline: '英语学习应用',
     description:
       '面向英语学习者的前后端分离应用，帮助更高效地积累与练习英语内容。',
@@ -21,9 +53,11 @@ export const products = [
     tags: ['Web 应用', '前后端分离'],
     status: '已上线',
     published: '2026-06-29',
+    hidden: true,
   },
   {
     name: 'IoT',
+    type: '文档站',
     tagline: '物联网技术文档中心',
     description:
       '围绕开源物联网平台、工业总线协议与工控工具链的实战技术文档站，持续沉淀可检索、可落地的一手资料。',
@@ -32,6 +66,7 @@ export const products = [
     tags: ['Vue3', 'Vite', '文档站', 'IoT'],
     status: '进行中',
     published: '2026-09-13',
+    hidden: true,
   },
 ]
 
@@ -52,15 +87,32 @@ export const about = {
   bio: '独立开发者，喜欢把日常里的小麻烦做成顺手的小工具。这里汇总了我做过的产品与实验。',
   email: 'leolau100@gmail.com',
   github: 'https://github.com/leolau100',
-  links: [
-    { label: 'GitHub', url: 'https://github.com/leolau100' },
-    { label: 'NiceWeChatFile', url: 'https://hackertodo.com/' },
-    { label: 'Happy English', url: 'https://hackertodo.com/happy/' },
+  wechatQr: '/wechat-qr.png',
+  wechatTip: '微信扫码，加我好友',
+}
+
+// 支持 / 赞助（请我喝杯咖啡）
+export const coffee = {
+  title: '支持我',
+  desc: '如果这些小工具对你有帮助，欢迎请我喝杯咖啡 ☕。你的支持，是我持续打磨和更新的动力。',
+  methods: [
+    { label: '微信支付', img: '/coffee-wechat.jpg' },
   ],
 }
 
 // 博客 / 动态
 export const posts = [
+  {
+    date: '2026-12-25',
+    title: '微信小游戏「躲躲拳拳」上线',
+    excerpt: '看准红靶预警方向，向反方向点按即可闪避重拳。三档难度越打越快，支持积分里程碑、复活卡续命与好友排行。',
+    url: 'https://mp.weixin.qq.com/s/bP5LUB_1NZv8WawRYTF3Jw',
+  },
+  {
+    date: '2026-09-01',
+    title: '「未来技术观察」公众号开通',
+    excerpt: '聚焦 AI、开源、物联网与工控领域，持续更新一线技术观察与开源项目盘点。',
+  },
   {
     date: '2026-08-21',
     title: '作品集导航站上线',
