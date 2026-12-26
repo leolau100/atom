@@ -307,7 +307,7 @@ def main():
     h = open(f"{NA}/wf.html", encoding="utf-8").read()
     h = style_declaration(h)  # 文末声明节 + url → 15px / #888888
     h = style_recommend(h)    # 推荐阅读条目 → 14px 小字（2026-12-19）
-    h = style_image_mat(h)    # 正文图片 → 随机浅色圆角底衬（2026-12-23）
+    h = style_image_mat(h)    # 正文图片 → 随机色+自适应留白圆角底衬（2026-12-26，单一事实源 18_ScreenCapture）
     h = unwrap_link_spans(h)  # 链接内英文 span 解包，避免微信加文档图标
     open(f"{NA}/wf.html", "w", encoding="utf-8").write(h)
     n_img = len(re.findall(r"<img", h))
