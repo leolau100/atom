@@ -18,10 +18,12 @@ import sys
 import time
 import random
 import base64
+import io
 import pathlib
 import argparse
 import subprocess
 from bs4 import BeautifulSoup
+from PIL import Image
 
 NA = "/Users/liulei/Product/06_NiceWeChatFile"
 
@@ -137,23 +139,59 @@ def style_recommend(html):
     return str(soup)
 
 
-# 正文图片底衬随机浅色板（2026-12-23 用户明确：图片要有底衬、颜色随机、圆角）
-IMAGE_MAT_COLORS = [
+# 图片底衬样式唯一事实源：18_ScreenCapture/screen-capture-tool.html（2026-12-26 用户定方案 B）
+# 运行时解析其中的 MESH 色板与 getPadding() 自动留白公式，18 侧零改动、保持自包含可分发。
+# 解析失败时退回下方保守兜底值，保证渲染不中断。
+CAPTURE_TOOL_HTML = "/Users/liulei/Product/ATOM/18_ScreenCapture/screen-capture-tool.html"
+FALLBACK_MAT_COLORS = [
     "#F2F6FA", "#FBF6EE", "#F2F8F3", "#FDF2F4", "#F5F2FB",
     "#EDF6F8", "#FAF3EC", "#F0F4F9", "#F7F3EC", "#EEF7F5",
-    "#F9F1F5", "#F1F5EE", "#F3F3FA", "#FBF8EC", "#EDF4FA",
 ]
+FALLBACK_PAD_MIN, FALLBACK_PAD_RATIO = 20, 0.06
+
+
+def _load_mat_style():
+    """从 18_ScreenCapture 解析 (colors, pad_min, pad_ratio)。"""
+    colors, pad_min, pad_ratio = list(FALLBACK_MAT_COLORS), FALLBACK_PAD_MIN, FALLBACK_PAD_RATIO
+    try:
+        txt = open(CAPTURE_TOOL_HTML, encoding="utf-8").read()
+        m = re.search(r"const\s+MESH\s*=\s*\[(.*?)\]\s*;", txt, re.S)
+        if m:
+            uniq = list(dict.fromkeys(re.findall(r"#[0-9a-fA-F]{6}", m.group(1))))
+            if uniq:
+                colors = uniq
+        g = re.search(r"Math\.max\(\s*(\d+)\s*,\s*Math\.min\([^)]*\)\s*\*\s*([\d.]+)\s*\)", txt)
+        if g:
+            pad_min, pad_ratio = int(g.group(1)), float(g.group(2))
+    except Exception as e:
+        print(f"[WARN] 读取 18_ScreenCapture 样式失败，使用兜底: {e}")
+    return colors, pad_min, pad_ratio
+
+
+def _img_short_side(src):
+    """从 data:image/...;base64 解析图片短边（px），失败返回 None。"""
+    if not src or not src.startswith("data:image/"):
+        return None
+    try:
+        raw = base64.b64decode(src.split(",", 1)[1])
+        with Image.open(io.BytesIO(raw)) as im:
+            return min(im.size)
+    except Exception:
+        return None
 
 
 def style_image_mat(html):
-    """给正文每张图片加「随机浅色 + 圆角」底衬（2026-12-23 用户明确）。
+    """给正文每张图片加「随机色 + 自适应留白 + 圆角」底衬（2026-12-26 参考 18_ScreenCapture）。
 
-    做法：在承载 <img> 的 <p> 上追加 padding + 随机浅色 background + border-radius，
+    做法：在承载 <img> 的 <p> 上追加 padding + 随机 background + border-radius，
     并给 <img> 自身加 border-radius，使图片像放在一张圆角色卡上。
-    * 颜色从 IMAGE_MAT_COLORS 随机取，相邻两张不重复；
+    * 颜色与留白参数均从 18_ScreenCapture/screen-capture-tool.html 实时解析（方案 B 单一事实源）：
+      - 色板 = MESH 14 套去重 65 色（含深色底与高饱和色团），随机取、相邻两张不重复；
+      - 留白 padding = max(pad_min, 图片短边 × pad_ratio)，同 18 的 getPadding() 自动值（默认 20px / 6%）；
     * 遇到 footer 包裹标记（margin:0;padding:0）跳过，不污染 footer 的「完」；
     * 底衬只作用于正文图片，不改变图片本身尺寸与 src。
     """
+    colors, pad_min, pad_ratio = _load_mat_style()
     try:
         soup = BeautifulSoup(html, "lxml")
     except Exception:
@@ -166,13 +204,15 @@ def style_image_mat(html):
         ps = p.get("style") or ""
         if "margin:0;padding:0" in ps:
             continue  # footer 包裹标记，跳过
-        pool = [c for c in IMAGE_MAT_COLORS if c != prev_color] or IMAGE_MAT_COLORS
+        pool = [c for c in colors if c != prev_color] or colors
         color = random.choice(pool)
         prev_color = color
+        short = _img_short_side(img.get("src") or "")
+        pad = max(pad_min, round(short * pad_ratio)) if short else pad_min
         ps = re.sub(r"background(?:-color)?:\s*[^;]+;?", "", ps)
         ps = re.sub(r"border-radius:\s*[^;]+;?", "", ps)
         ps = re.sub(r"padding:\s*[^;]+;?", "", ps)
-        ps = (ps.rstrip("; ") + f"; padding:10px; background-color:{color}; "
+        ps = (ps.rstrip("; ") + f"; padding:{pad}px; background-color:{color}; "
               f"border-radius:12px;").strip("; ")
         p["style"] = ps
         is_ = img.get("style") or ""
