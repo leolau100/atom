@@ -210,22 +210,31 @@ def _load_mesh_schemes():
         return []
 
 
-def _mesh_bg_css(scheme, w, h):
-    """把一套 MESH 方案转成双色 linear-gradient 背景。
+def _pick_article_mats(schemes, n=3):
+    """篇级固定 n 套双色渐变配色。
 
-    2026-12-27 用户反馈两轮：径向色团式渐变对比弱似纯色 → 改多色撞色渐变后
-    「太乱了」。最终定为**双色渐变**：取每套 MESH 方案色团中的 2 个颜色
-    （保证互不相同、有对比），0%→100% 斜向过渡，观感干净。
-    background-color 取首色兜底：即使渐变被剥也保持同系颜色。
+    2026-12-27 用户明确：一篇文章不必每张图不同配色，**整篇固定 3 种渐变底衬，
+    所有图片循环复用**。每套从一篇随机抽中的 MESH 方案里取 2 个不同颜色 + 固定
+    角度，选好后整篇不再变（同一篇文章内 3 种渐变完全一致）。
     """
-    cols = [c for c, _x, _y, _r in scheme["blobs"]]
-    # 随机取 2 个不同颜色做渐变，保证两色互不相同
-    uniq = list(dict.fromkeys(cols))
-    if len(uniq) >= 2:
-        a, b = random.sample(uniq, 2)
-    else:
-        a, b = scheme["base"], uniq[0] if uniq else scheme["base"]
-    angle = random.choice([120, 135, 150, 160, 200, 215])
+    mats = []
+    used = set()
+    for _ in range(n):
+        pool = [s for s in schemes if id(s) not in used] or schemes
+        s = random.choice(pool)
+        used.add(id(s))
+        cols = list(dict.fromkeys(c for c, *_r in s["blobs"]))
+        if len(cols) >= 2:
+            a, b = random.sample(cols, 2)
+        else:
+            a, b = s["base"], cols[0] if cols else s["base"]
+        angle = random.choice([120, 135, 150, 160, 200, 215])
+        mats.append((a, b, angle))
+    return mats
+
+
+def _mat_bg_css(a, b, angle):
+    """双色 linear-gradient：a 0% → b 100%，a 兜底 background-color。"""
     return (f"background-color:{a}; "
             f"background-image:linear-gradient({angle}deg,{a} 0%,{b} 100%); "
             f"background-repeat:no-repeat;")
@@ -240,13 +249,14 @@ MAT_DISPLAY_W = 677
 
 
 def style_image_mat(html):
-    """给正文每张图片加「随机渐变底衬 + 均匀留白 + 圆角」（2026-12-27 渐变版）。
+    """给正文每张图片加「渐变底衬 + 均匀留白 + 圆角」（2026-12-27 三色循环定稿版）。
 
-    做法：在承载 <img> 的 <p> 上追加 padding + 随机 MESH 渐变背景 + border-radius，
+    做法：在承载 <img> 的 <p> 上追加 padding + 渐变背景 + border-radius，
     并给 <img> 自身加 border-radius，使图片像放在一张圆角渐变色卡上。
     * 背景从 18_ScreenCapture/screen-capture-tool.html 实时解析（方案 B 单一事实源）：
-      MESH 14 套色板，取每套 4 个色团颜色做多色 linear-gradient（撞色渐变，2026-12-27
-      用户反馈径向色团式渐变对比弱、与纯色无异），随机取一套、相邻两张不同套；
+      MESH 14 套色板。**一篇固定 3 种双色 linear-gradient，所有图片循环复用**
+      （2026-12-27 用户明确：不必每张图不同配色，选 3 种重复用即可）；
+      渐变迭代史：MESH 单色纯色 → 4 色 radial（似纯色）→ 4 色 linear（太乱）→ 双色。
       解析失败退回 FALLBACK_MAT_COLORS 纯色。
     * 留白按显示宽度归一：pad = clamp(12 × 原图宽/677, 10, 36)，四边一致。
     * 防底部空隙：p 加 font-size:0（p 内只有 img，inline 图基线空隙随字号归零），
@@ -258,12 +268,14 @@ def style_image_mat(html):
     schemes = _load_mesh_schemes()
     if not schemes:
         schemes = [{"n": f"fallback{i}", "base": c,
-                    "blobs": [(c, .5, .5, .7)]} for i, c in enumerate(FALLBACK_MAT_COLORS)]
+                    "blobs": [(c, .5, .5, .7), (c, .8, .3, .7)]}
+                   for i, c in enumerate(FALLBACK_MAT_COLORS)]
+    mats = _pick_article_mats(schemes, 3)
     try:
         soup = BeautifulSoup(html, "lxml")
     except Exception:
         soup = BeautifulSoup(html, "html.parser")
-    prev_scheme = None
+    idx = 0
     for img in soup.find_all("img"):
         p = img.find_parent("p")
         if p is None:
@@ -271,16 +283,12 @@ def style_image_mat(html):
         ps = p.get("style") or ""
         if "margin:0;padding:0" in ps:
             continue  # footer 包裹标记，跳过
-        pool = [s for s in schemes if s is not prev_scheme] or schemes
-        scheme = random.choice(pool)
-        prev_scheme = scheme
+        a, b, angle = mats[idx % len(mats)]
+        idx += 1
         size = _img_size(img.get("src") or "")
-        if size and size[0] > 0:
-            pad = max(10, min(36, round(MAT_DISPLAY_PAD * size[0] / MAT_DISPLAY_W)))
-            bg = _mesh_bg_css(scheme, size[0], size[1])
-        else:
-            pad = MAT_DISPLAY_PAD
-            bg = _mesh_bg_css(scheme, MAT_DISPLAY_W, MAT_DISPLAY_W)
+        pad = (max(10, min(36, round(MAT_DISPLAY_PAD * size[0] / MAT_DISPLAY_W)))
+               if size and size[0] > 0 else MAT_DISPLAY_PAD)
+        bg = _mat_bg_css(a, b, angle)
         ps = re.sub(r"background(?:-color|-image)?:\s*[^;]+;?", "", ps)
         ps = re.sub(r"border-radius:\s*[^;]+;?", "", ps)
         ps = re.sub(r"padding:\s*[^;]+;?", "", ps)
