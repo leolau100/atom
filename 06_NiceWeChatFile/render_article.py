@@ -211,22 +211,25 @@ def _load_mesh_schemes():
 
 
 def _mesh_bg_css(scheme, w, h):
-    """把一套 MESH 方案转成 CSS 渐变背景（与 18 paintMesh() 同公式）。
+    """把一套 MESH 方案转成多色 linear-gradient 背景。
 
-    canvas: cx=bx*w, cy=by*h, rad=R*br（R=max(w,h)），色团 alpha .95→.42@55%→0。
-    p 元素尺寸 = 图片尺寸 + 四周 padding，径向中心按百分比定位、半径用 px，二者一致。
+    2026-12-27 用户反馈：径向色团式渐变（radial）各色团近似同色系、对比弱，
+    「看着和纯色没有太大差别」。改为取每套方案 4 个色团颜色（本就互相撞色，
+    如极光 = 青绿/蓝/紫/青）做斜向多色 linear-gradient，色彩对比明显；
+    linear-gradient 在微信编辑器白名单中保留概率也高于 radial-gradient。
+    background-color 取首色兜底：即使渐变被剥也保持同系颜色。
     """
-    R = max(w, h)
-    layers = []
-    for c, bx, by, br in scheme["blobs"]:
-        rad = max(1, round(R * br))
-        rr, gg, bb = int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
-        layers.append(
-            f"radial-gradient(circle {rad}px at {round(bx*100)}% {round(by*100)}%, "
-            f"rgba({rr},{gg},{bb},.95) 0%, rgba({rr},{gg},{bb},.42) 55%, "
-            f"rgba({rr},{gg},{bb},0) 100%)")
-    return (f"background-color:{scheme['base']}; "
-            f"background-image:{','.join(layers)}; background-repeat:no-repeat;")
+    cols = [c for c, _x, _y, _r in scheme["blobs"]]
+    if len(cols) < 2:
+        cols = [cols[0], cols[0]] if cols else [scheme["base"]]
+    angle = random.choice([120, 135, 150, 160, 200, 215])
+    stops = []
+    n = len(cols)
+    for i, c in enumerate(cols):
+        stops.append(f"{c} {round(i * 100 / (n - 1))}%" if n > 1 else c)
+    return (f"background-color:{cols[0]}; "
+            f"background-image:linear-gradient({angle}deg,{','.join(stops)}); "
+            f"background-repeat:no-repeat;")
 
 
 # 微信正文显示宽约 677px。按原图短边 ×6% 算留白时，高清大图（短边 800~1000+）
@@ -243,8 +246,9 @@ def style_image_mat(html):
     做法：在承载 <img> 的 <p> 上追加 padding + 随机 MESH 渐变背景 + border-radius，
     并给 <img> 自身加 border-radius，使图片像放在一张圆角渐变色卡上。
     * 背景从 18_ScreenCapture/screen-capture-tool.html 实时解析（方案 B 单一事实源）：
-      MESH 14 套网格渐变（底色 + 4 个径向高饱和色团），与 paintMesh() 同公式转 CSS，
-      随机取一套、相邻两张不同套；解析失败退回 FALLBACK_MAT_COLORS 纯色。
+      MESH 14 套色板，取每套 4 个色团颜色做多色 linear-gradient（撞色渐变，2026-12-27
+      用户反馈径向色团式渐变对比弱、与纯色无异），随机取一套、相邻两张不同套；
+      解析失败退回 FALLBACK_MAT_COLORS 纯色。
     * 留白按显示宽度归一：pad = clamp(12 × 原图宽/677, 10, 36)，四边一致。
     * 防底部空隙：p 加 font-size:0（p 内只有 img，inline 图基线空隙随字号归零），
       img 加 vertical-align:bottom——display:block 会被微信编辑器白名单剥掉，
