@@ -205,10 +205,13 @@ def main():
     ap.add_argument("--profile", default=PROFILE, help="持久登录态目录（每个微信号一个，互不干扰）")
     ap.add_argument("--account", default="", help="登录后切换到该公众号（名称/原始ID；留空不切）")
     ap.add_argument("--card-name", default=CARD_NAME, help="文末账号名片名称（空字符串=不插入名片）")
+    ap.add_argument("--cover-index", type=int, default=0,
+                    help="封面选正文第几张图：0=第一张，负数=倒数第N张（如 -4=倒数第四张）")
     args = ap.parse_args()
     WF, TITLE, AUTHOR, SOURCE = args.html, args.title, args.author, args.source
     COLLECTION = args.collection  # 全局，供合集步骤使用
     CARD_NAME = args.card_name    # 全局，供账号名片步骤使用
+    COVER_INDEX = args.cover_index  # 全局，供封面选择步骤使用（负数=倒数第N张）
     PROFILE = args.profile        # 覆盖模块默认，供下方 launch 使用
 
     with sync_playwright() as p:
@@ -509,7 +512,7 @@ def main():
         # through the two-step modal (选择图片 → 下一步 → 编辑封面 → 确认).
         # The popup is CSS-:hover driven so synthetic mouse events won't show it;
         # we force its display via cssText.
-        log("[7] set cover = first body image (从正文选择)")
+        log(f"[7] set cover = body image by index {COVER_INDEX} (从正文选择)")
         try:
             edit.evaluate("""() => {
                 const pop = document.querySelector('.js_cover_opr');
@@ -522,13 +525,19 @@ def main():
             human(0.5)
             edit.locator(".js_selectCoverFromContent").first.click(timeout=5000)
             human(3)
-            # click first thumb in 「选择图片」modal
-            n = edit.evaluate("""() => {
+            # click thumb in 「选择图片」modal（--cover-index，负数=倒数第N张）
+            n = edit.evaluate("""(idx) => {
                 const ths = document.querySelectorAll('.appmsg_content_img.cover');
-                if (ths.length) ths[0].click();
+                let i = idx < 0 ? ths.length + idx : idx;
+                if (ths.length) {
+                    if (i < 0) i = 0;
+                    if (i >= ths.length) i = ths.length - 1;
+                    ths[i].click();
+                }
                 return ths.length;
-            }""")
-            log(f"[INFO] cover thumbs available: {n}; selected first")
+            }""", COVER_INDEX)
+            _desc = f"倒数第{-COVER_INDEX}张" if COVER_INDEX < 0 else f"第{COVER_INDEX+1}张"
+            log(f"[INFO] cover thumbs available: {n}; selected {_desc}")
             human(1.5)
             # click 下一步 in 选择图片 dialog
             edit.locator(".weui-desktop-dialog:has(.weui-desktop-dialog__title:has-text('选择图片')) button:has-text('下一步')").first.click(timeout=5000)
