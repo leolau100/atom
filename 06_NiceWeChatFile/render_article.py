@@ -180,6 +180,55 @@ def _img_size(src):
         return None
 
 
+_MESH_SCHEME_RE = re.compile(
+    r"\{\s*n:\s*'([^']*)'\s*,\s*base:\s*'(#[0-9a-fA-F]{6})'\s*,\s*b:\s*\[(.*?)\]\s*\}", re.S)
+_MESH_BLOB_RE = re.compile(
+    r"\[\s*'(#[0-9a-fA-F]{6})'\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\]")
+
+
+def _load_mesh_schemes():
+    """从 18_ScreenCapture 解析完整 MESH 渐变方案列表。
+
+    每套 = {n:名称, base:底色, blobs:[(颜色, x%, y%, 半径比)]}，
+    与 18 的 paintMesh() 同构：底色上叠 4 个 radial-gradient 色团。
+    解析失败返回 []，由调用方退回纯色兜底。
+    """
+    try:
+        txt = open(CAPTURE_TOOL_HTML, encoding="utf-8").read()
+        m = re.search(r"const\s+MESH\s*=\s*\[(.*?)\]\s*;\s*\n", txt, re.S)
+        if not m:
+            return []
+        out = []
+        for sm in _MESH_SCHEME_RE.finditer(m.group(1)):
+            blobs = [(c, float(x), float(y), float(r))
+                     for c, x, y, r in _MESH_BLOB_RE.findall(sm.group(3))]
+            if blobs:
+                out.append({"n": sm.group(1), "base": sm.group(2), "blobs": blobs})
+        return out
+    except Exception as e:
+        print(f"[WARN] 解析 MESH 渐变方案失败，退回纯色: {e}")
+        return []
+
+
+def _mesh_bg_css(scheme, w, h):
+    """把一套 MESH 方案转成 CSS 渐变背景（与 18 paintMesh() 同公式）。
+
+    canvas: cx=bx*w, cy=by*h, rad=R*br（R=max(w,h)），色团 alpha .95→.42@55%→0。
+    p 元素尺寸 = 图片尺寸 + 四周 padding，径向中心按百分比定位、半径用 px，二者一致。
+    """
+    R = max(w, h)
+    layers = []
+    for c, bx, by, br in scheme["blobs"]:
+        rad = max(1, round(R * br))
+        rr, gg, bb = int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)
+        layers.append(
+            f"radial-gradient(circle {rad}px at {round(bx*100)}% {round(by*100)}%, "
+            f"rgba({rr},{gg},{bb},.95) 0%, rgba({rr},{gg},{bb},.42) 55%, "
+            f"rgba({rr},{gg},{bb},0) 100%)")
+    return (f"background-color:{scheme['base']}; "
+            f"background-image:{','.join(layers)}; background-repeat:no-repeat;")
+
+
 # 微信正文显示宽约 677px。按原图短边 ×6% 算留白时，高清大图（短边 800~1000+）
 # 会得出 50~62px 的 padding，观感过大且各图缩放比例不同、大小不一（2026-12-27 用户反馈
 # ModbusScope 一篇「衬底四周很大、底部比顶部大」）。改为显示归一：不管原图多大，
@@ -189,25 +238,29 @@ MAT_DISPLAY_W = 677
 
 
 def style_image_mat(html):
-    """给正文每张图片加「随机色 + 均匀留白 + 圆角」底衬（2026-12-27 显示归一版）。
+    """给正文每张图片加「随机渐变底衬 + 均匀留白 + 圆角」（2026-12-27 渐变版）。
 
-    做法：在承载 <img> 的 <p> 上追加 padding + 随机 background + border-radius，
-    并给 <img> 自身加 display:block + border-radius，使图片像放在一张圆角色卡上。
-    * 颜色从 18_ScreenCapture/screen-capture-tool.html 实时解析（方案 B 单一事实源）：
-      MESH 14 套去重 65 色（含深色底与高饱和色团），随机取、相邻两张不重复；
-    * 留白按显示宽度归一：pad = clamp(MAT_DISPLAY_PAD × 原图宽/677, 10, 36)，
-      使任何尺寸的图在微信正文（显示宽≈677px）里呈现出的底衬四边都 ≈12px、上下左右对称。
-      旧公式 max(20, 短边×6%) 在高清大图上算出 50~62px 且无上限，已弃用（2026-12-27）。
-    * <img> 加 display:block 消除 inline 基线空隙——这是此前「底部比顶部大一截」的原因；
+    做法：在承载 <img> 的 <p> 上追加 padding + 随机 MESH 渐变背景 + border-radius，
+    并给 <img> 自身加 border-radius，使图片像放在一张圆角渐变色卡上。
+    * 背景从 18_ScreenCapture/screen-capture-tool.html 实时解析（方案 B 单一事实源）：
+      MESH 14 套网格渐变（底色 + 4 个径向高饱和色团），与 paintMesh() 同公式转 CSS，
+      随机取一套、相邻两张不同套；解析失败退回 FALLBACK_MAT_COLORS 纯色。
+    * 留白按显示宽度归一：pad = clamp(12 × 原图宽/677, 10, 36)，四边一致。
+    * 防底部空隙：p 加 font-size:0（p 内只有 img，inline 图基线空隙随字号归零），
+      img 加 vertical-align:bottom——display:block 会被微信编辑器白名单剥掉，
+      这两个属性在公众号粘贴后可保留（2026-12-27 用户反馈「底部仍比其他三边大」）。
     * 遇到 footer 包裹标记（margin:0;padding:0）跳过，不污染 footer 的「完」；
     * 底衬只作用于正文图片，不改变图片本身尺寸与 src。
     """
-    colors, _pad_min, _pad_ratio = _load_mat_style()
+    schemes = _load_mesh_schemes()
+    if not schemes:
+        schemes = [{"n": f"fallback{i}", "base": c,
+                    "blobs": [(c, .5, .5, .7)]} for i, c in enumerate(FALLBACK_MAT_COLORS)]
     try:
         soup = BeautifulSoup(html, "lxml")
     except Exception:
         soup = BeautifulSoup(html, "html.parser")
-    prev_color = None
+    prev_scheme = None
     for img in soup.find_all("img"):
         p = img.find_parent("p")
         if p is None:
@@ -215,25 +268,29 @@ def style_image_mat(html):
         ps = p.get("style") or ""
         if "margin:0;padding:0" in ps:
             continue  # footer 包裹标记，跳过
-        pool = [c for c in colors if c != prev_color] or colors
-        color = random.choice(pool)
-        prev_color = color
+        pool = [s for s in schemes if s is not prev_scheme] or schemes
+        scheme = random.choice(pool)
+        prev_scheme = scheme
         size = _img_size(img.get("src") or "")
         if size and size[0] > 0:
             pad = max(10, min(36, round(MAT_DISPLAY_PAD * size[0] / MAT_DISPLAY_W)))
+            bg = _mesh_bg_css(scheme, size[0], size[1])
         else:
             pad = MAT_DISPLAY_PAD
-        ps = re.sub(r"background(?:-color)?:\s*[^;]+;?", "", ps)
+            bg = _mesh_bg_css(scheme, MAT_DISPLAY_W, MAT_DISPLAY_W)
+        ps = re.sub(r"background(?:-color|-image)?:\s*[^;]+;?", "", ps)
         ps = re.sub(r"border-radius:\s*[^;]+;?", "", ps)
         ps = re.sub(r"padding:\s*[^;]+;?", "", ps)
-        ps = (ps.rstrip("; ") + f"; padding:{pad}px; background-color:{color}; "
-              f"border-radius:12px;").strip("; ")
+        ps = re.sub(r"font-size:\s*[^;]+;?", "", ps)
+        ps = (ps.rstrip("; ")
+              + f"; padding:{pad}px; {bg} border-radius:12px; font-size:0;").strip("; ")
         p["style"] = ps
         is_ = img.get("style") or ""
         is_ = re.sub(r"border-radius:\s*[^;]+;?", "", is_)
         is_ = re.sub(r"margin:\s*[^;]+;?", "", is_)
+        is_ = re.sub(r"vertical-align:\s*[^;]+;?", "", is_)
         is_ = (is_.rstrip("; ")
-               + "; display:block; margin:0 auto; border-radius:8px;").strip("; ")
+               + "; margin:0 auto; vertical-align:bottom; border-radius:8px;").strip("; ")
         img["style"] = is_
     return str(soup)
 
