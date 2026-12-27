@@ -168,30 +168,41 @@ def _load_mat_style():
     return colors, pad_min, pad_ratio
 
 
-def _img_short_side(src):
-    """从 data:image/...;base64 解析图片短边（px），失败返回 None。"""
+def _img_size(src):
+    """从 data:image/...;base64 解析图片 (宽,高)（px），失败返回 None。"""
     if not src or not src.startswith("data:image/"):
         return None
     try:
         raw = base64.b64decode(src.split(",", 1)[1])
         with Image.open(io.BytesIO(raw)) as im:
-            return min(im.size)
+            return im.size
     except Exception:
         return None
 
 
+# 微信正文显示宽约 677px。按原图短边 ×6% 算留白时，高清大图（短边 800~1000+）
+# 会得出 50~62px 的 padding，观感过大且各图缩放比例不同、大小不一（2026-12-27 用户反馈
+# ModbusScope 一篇「衬底四周很大、底部比顶部大」）。改为显示归一：不管原图多大，
+# 让每张图在微信里呈现出的底衬四边一致 ≈ MAT_DISPLAY_PAD px，上下左右对称。
+MAT_DISPLAY_PAD = 12
+MAT_DISPLAY_W = 677
+
+
 def style_image_mat(html):
-    """给正文每张图片加「随机色 + 自适应留白 + 圆角」底衬（2026-12-26 参考 18_ScreenCapture）。
+    """给正文每张图片加「随机色 + 均匀留白 + 圆角」底衬（2026-12-27 显示归一版）。
 
     做法：在承载 <img> 的 <p> 上追加 padding + 随机 background + border-radius，
-    并给 <img> 自身加 border-radius，使图片像放在一张圆角色卡上。
-    * 颜色与留白参数均从 18_ScreenCapture/screen-capture-tool.html 实时解析（方案 B 单一事实源）：
-      - 色板 = MESH 14 套去重 65 色（含深色底与高饱和色团），随机取、相邻两张不重复；
-      - 留白 padding = max(pad_min, 图片短边 × pad_ratio)，同 18 的 getPadding() 自动值（默认 20px / 6%）；
+    并给 <img> 自身加 display:block + border-radius，使图片像放在一张圆角色卡上。
+    * 颜色从 18_ScreenCapture/screen-capture-tool.html 实时解析（方案 B 单一事实源）：
+      MESH 14 套去重 65 色（含深色底与高饱和色团），随机取、相邻两张不重复；
+    * 留白按显示宽度归一：pad = clamp(MAT_DISPLAY_PAD × 原图宽/677, 10, 36)，
+      使任何尺寸的图在微信正文（显示宽≈677px）里呈现出的底衬四边都 ≈12px、上下左右对称。
+      旧公式 max(20, 短边×6%) 在高清大图上算出 50~62px 且无上限，已弃用（2026-12-27）。
+    * <img> 加 display:block 消除 inline 基线空隙——这是此前「底部比顶部大一截」的原因；
     * 遇到 footer 包裹标记（margin:0;padding:0）跳过，不污染 footer 的「完」；
     * 底衬只作用于正文图片，不改变图片本身尺寸与 src。
     """
-    colors, pad_min, pad_ratio = _load_mat_style()
+    colors, _pad_min, _pad_ratio = _load_mat_style()
     try:
         soup = BeautifulSoup(html, "lxml")
     except Exception:
@@ -207,8 +218,11 @@ def style_image_mat(html):
         pool = [c for c in colors if c != prev_color] or colors
         color = random.choice(pool)
         prev_color = color
-        short = _img_short_side(img.get("src") or "")
-        pad = max(pad_min, round(short * pad_ratio)) if short else pad_min
+        size = _img_size(img.get("src") or "")
+        if size and size[0] > 0:
+            pad = max(10, min(36, round(MAT_DISPLAY_PAD * size[0] / MAT_DISPLAY_W)))
+        else:
+            pad = MAT_DISPLAY_PAD
         ps = re.sub(r"background(?:-color)?:\s*[^;]+;?", "", ps)
         ps = re.sub(r"border-radius:\s*[^;]+;?", "", ps)
         ps = re.sub(r"padding:\s*[^;]+;?", "", ps)
@@ -218,7 +232,8 @@ def style_image_mat(html):
         is_ = img.get("style") or ""
         is_ = re.sub(r"border-radius:\s*[^;]+;?", "", is_)
         is_ = re.sub(r"margin:\s*[^;]+;?", "", is_)
-        is_ = (is_.rstrip("; ") + "; margin:0 auto; border-radius:8px;").strip("; ")
+        is_ = (is_.rstrip("; ")
+               + "; display:block; margin:0 auto; border-radius:8px;").strip("; ")
         img["style"] = is_
     return str(soup)
 
