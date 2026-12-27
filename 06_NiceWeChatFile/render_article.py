@@ -211,24 +211,23 @@ def _load_mesh_schemes():
 
 
 def _mesh_bg_css(scheme, w, h):
-    """把一套 MESH 方案转成多色 linear-gradient 背景。
+    """把一套 MESH 方案转成双色 linear-gradient 背景。
 
-    2026-12-27 用户反馈：径向色团式渐变（radial）各色团近似同色系、对比弱，
-    「看着和纯色没有太大差别」。改为取每套方案 4 个色团颜色（本就互相撞色，
-    如极光 = 青绿/蓝/紫/青）做斜向多色 linear-gradient，色彩对比明显；
-    linear-gradient 在微信编辑器白名单中保留概率也高于 radial-gradient。
+    2026-12-27 用户反馈两轮：径向色团式渐变对比弱似纯色 → 改多色撞色渐变后
+    「太乱了」。最终定为**双色渐变**：取每套 MESH 方案色团中的 2 个颜色
+    （保证互不相同、有对比），0%→100% 斜向过渡，观感干净。
     background-color 取首色兜底：即使渐变被剥也保持同系颜色。
     """
     cols = [c for c, _x, _y, _r in scheme["blobs"]]
-    if len(cols) < 2:
-        cols = [cols[0], cols[0]] if cols else [scheme["base"]]
+    # 随机取 2 个不同颜色做渐变，保证两色互不相同
+    uniq = list(dict.fromkeys(cols))
+    if len(uniq) >= 2:
+        a, b = random.sample(uniq, 2)
+    else:
+        a, b = scheme["base"], uniq[0] if uniq else scheme["base"]
     angle = random.choice([120, 135, 150, 160, 200, 215])
-    stops = []
-    n = len(cols)
-    for i, c in enumerate(cols):
-        stops.append(f"{c} {round(i * 100 / (n - 1))}%" if n > 1 else c)
-    return (f"background-color:{cols[0]}; "
-            f"background-image:linear-gradient({angle}deg,{','.join(stops)}); "
+    return (f"background-color:{a}; "
+            f"background-image:linear-gradient({angle}deg,{a} 0%,{b} 100%); "
             f"background-repeat:no-repeat;")
 
 
